@@ -27,11 +27,12 @@ function writeFeature(p, fromStorage) {
         mag('feature-standfirst').textContent = `${k} colours, retrieved from storage. The source image was not kept.`;
         return;
     }
-    const w = currentImgEl.naturalWidth, h = currentImgEl.naturalHeight;
-    let text = `${k} colours drawn from ${w} × ${h} pixels on ${dateLine(new Date())}.`;
-    if (p.coverage != null) text += ` ${colourName(theme.bg)} holds ${100 - p.coverage}% of the surface.`;
-    mag('feature-standfirst').textContent = text;
-    mag('fig1-cap').textContent = `Source, ${w} × ${h} px. Inside the lens, the same image in its ${k} catalogued colours.`;
+    // Count, size and date each have one place (slider, record, masthead), so the
+    // opener only says what the numbers don't: which colour holds the surface
+    mag('feature-standfirst').textContent = p.coverage != null
+        ? `${colourName(theme.bg)} holds ${100 - p.coverage}% of the surface.`
+        : 'Drawn from the image as received.';
+    mag('fig1-cap').textContent = 'Inside the lens, the same image in its catalogued colours.';
 }
 
 // ---- Errors and copies: said in place, never in a browser dialog ----

@@ -195,7 +195,6 @@
         });
         clean = plates.map(P => copyOf(P.ctx.canvas));
         if (explode > 0) plates.forEach(P => { P.tag.textContent = P.text; });
-        $('proof-source').textContent = `${r.srcW} × ${r.srcH}`;
         $('proof-line').textContent = `${(Math.round(r.lineShare * 1000) / 10).toFixed(1)}%`;
     };
 
@@ -239,7 +238,6 @@
         why.className = 'proof-why'; why.textContent = palette.isDefault ? 'AWAITING DEPOSIT' : 'SOURCE NOT KEPT';
         $('proof-empty-tag').replaceChildren(big, why);
         clean = [copyOf(f.canvas)];
-        $('proof-source').textContent = '—';
         $('proof-line').textContent = '—';
         plates.forEach((P, i) => { P.text = i === plates.length - 1 ? 'K' : `P${i + 1}`; });
     }

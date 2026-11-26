@@ -546,11 +546,8 @@ function setPalette(next, saveToHistory = false) {
         revCount++;
         store.set('proofRevCount', revCount);
     }
-    const k = Object.keys(theme).length;
     const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
     setText('proof-rev', String(revCount).padStart(3, '0'));
-    setText('proof-date', new Date().toISOString().split('T')[0]);
-    setText('proof-k', k);
     setText('proof-seed', palette.seed ?? '—');
 
     applyMockupTheme();
