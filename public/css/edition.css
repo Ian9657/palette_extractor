@@ -871,6 +871,8 @@ body::after {
 }
 .export-menu-list .btn-export:last-child { border-bottom: none; }
 .export-menu-list .btn-export:hover { transform: none; box-shadow: none; }
+/* At 600 px and below EXPORT wraps to the left edge, so the menu opens rightwards from it */
+@media (max-width: 600px) { .export-menu-list { right: auto; left: 0; } }
 
 /* ---- Colour-blindness rows: two columns of short strips, not four full-width bars ---- */
 .cvd-panel {
