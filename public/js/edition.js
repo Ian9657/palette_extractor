@@ -269,6 +269,12 @@ recordCard.classList.toggle('collapsed', palette.isDefault);
 on('palette', next => { if (!next.isDefault) recordCard.classList.remove('collapsed'); });
 // The record fills in before the palette lands; open it then too
 on('deposit', () => recordCard.classList.remove('collapsed'));
+const recordMore = mag('record-more');
+recordMore.addEventListener('click', () => {
+    const full = recordCard.classList.toggle('full');
+    recordMore.setAttribute('aria-expanded', String(full));
+    recordMore.textContent = full ? 'FOLD RECORD ▴' : 'FULL RECORD ▾';
+});
 
 const favoritesBlock = mag('favorites-block');
 on('favorites', () => favoritesBlock.classList.toggle('is-empty', starred.length === 0));

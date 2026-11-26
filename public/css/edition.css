@@ -843,6 +843,27 @@ body::after {
 
 /* ---- Compact empty states ---- */
 .accession-card.collapsed .accession-fields { display: none; }
+/* Filed, the record shows what a user acts on (number, source, condition); the rest
+   of the register unfolds under FULL RECORD */
+.accession-card:not(.full) .rec-extra { display: none; }
+.accession-card.collapsed .record-more { display: none; }
+.record-more {
+    display: block;
+    width: 100%;
+    padding: var(--s1) 0;
+    border: none;
+    border-top: 1px solid var(--hairline);
+    background: none;
+    color: var(--text-color);
+    opacity: 0.6;
+    font: inherit;
+    font-size: var(--fs-label);
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-align: left;
+    cursor: pointer;
+}
+.record-more:hover, .record-more:focus-visible { opacity: 1; }
 .favorites-empty { display: none; margin-top: var(--s3); font-size: var(--fs-micro); letter-spacing: 0.04em; opacity: 0.75; }
 .favorites-block.is-empty > :not(.favorites-empty) { display: none; }
 .favorites-block.is-empty .favorites-empty { display: block; }
