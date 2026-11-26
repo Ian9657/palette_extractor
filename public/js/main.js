@@ -57,6 +57,7 @@ let copyText = text => { navigator.clipboard.writeText(text).catch(() => {}); re
 const loadingOverlay = document.getElementById('loading-overlay');
 const btnExportTailwind = document.getElementById('btn-export-tailwind');
 const btnExportCss = document.getElementById('btn-export-css');
+const btnCopyCss = document.getElementById('btn-copy-css');
 const btnExportFigma = document.getElementById('btn-export-figma');
 const btnStarCurrent = document.getElementById('btn-star-current');
 const btnReroll = document.getElementById('btn-reroll');
@@ -477,6 +478,30 @@ function exportToCSS(e) {
     downloadConfig(content, 'theme.css', e.target);
 }
 
+// The extracted colours only, as one :root block to paste into a stylesheet.
+// Same names as theme.css; the derived other mode stays in the file.
+function cssRootBlock(theme) {
+    const k = Object.keys(theme).length;
+    const lines = ROLE_KEYS[k].map(key => `  --${key}-color: ${theme[key]};`);
+    const width = Math.max(...lines.map(l => l.length));
+    return ':root {\n' + lines.map((line, i) => {
+        const key = ROLE_KEYS[k][i];
+        return `${line.padEnd(width)}  /* ${ROLE_NAMES[k][i]} · ${ntc.name(theme[key])[1]} */\n`;
+    }).join('') + '}\n';
+}
+
+// The label is read once: a second click inside 1.5 s must not save COPIED as the label
+const copyCssLabel = btnCopyCss ? btnCopyCss.textContent : '';
+let copyCssTimer = null;
+function copyCSS() {
+    if (!palette) return;
+    copyText(cssRootBlock(palette.theme)).then(() => 'COPIED', () => 'COPY FAILED').then(text => {
+        btnCopyCss.textContent = text;
+        clearTimeout(copyCssTimer);
+        copyCssTimer = setTimeout(() => { btnCopyCss.textContent = copyCssLabel; }, 1500);
+    });
+}
+
 function downloadConfig(content, filename, btn) {
     const blob = new Blob([content], { type: 'text/javascript' });
     const url = URL.createObjectURL(blob);
@@ -495,6 +520,7 @@ function downloadConfig(content, filename, btn) {
 
 btnExportTailwind.addEventListener('click', exportToTailwind);
 btnExportCss.addEventListener('click', exportToCSS);
+if (btnCopyCss) btnCopyCss.addEventListener('click', copyCSS);
 
 // ---- UI Updates ----
 let swapFrom = null;        // role key picked as the first half of a swap

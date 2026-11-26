@@ -77,7 +77,7 @@ F(S) = coverage(S) + λ · Σ distinct(j) · vivid(j) / max vivid      λ = 0.1
 
 - 所有颜色两两之间的 WCAG 对比度或 APCA（0.0.98G-4g）矩阵。
 - 色觉缺陷模拟：Machado 等 2009，严重度 1.0，在线性 sRGB 中计算。`primary`/`accent`/`secondary`/`highlight` 之间的组合变得无法区分时给出警告。
-- CSS 变量含浅色和深色两套（hex，加 `oklch()` 覆盖）；Tailwind 配置每个角色 11 级色阶（50–950：保持原色相，OKLCH L 从 0.97 到 0.24，远离 L 0.6 时色度渐减）。
+- COPY CSS 把提取出的颜色复制为一个 `:root` 块（每行注释写角色和颜色名）。CSS FILE 下载的文件含浅色和深色两套（hex，加 `oklch()` 覆盖）；Tailwind 配置每个角色 11 级色阶（50–950：保持原色相，OKLCH L 从 0.97 到 0.24，远离 L 0.6 时色度渐减）。
 - Figma token JSON、1200 × 1500 PNG 封面，以及按角色顺序写在网址里的分享链接 `#p=HEX-HEX-…`。
 
 ## 04 印刷打样
