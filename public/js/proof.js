@@ -128,6 +128,7 @@
     let job = 0, sent = { img: null, key: '' }, imgIds = new WeakMap(), nextImg = 0;
     function render(theme) {
         const img = currentImgEl || keptThumb();
+        clearInspection();
         if (!img) {
             stage.classList.add('empty');
             job++;                                    // a cut still developing is dropped
@@ -177,13 +178,15 @@
             const data = x.getImageData(0, 0, w, h).data;
             msg.src = { imgId: imgIds.get(img), data, w, h, soft, crop, object, srcW: sw, srcH: sh };
             move.push(data.buffer);
-            sent = { img, key };
+            sent = { img, key, reference: c };
         }
         worker.postMessage(msg, move);
     }
     worker.onmessage = e => {
         const r = e.data;
         if (r.id !== job) return;                     // a newer cut is on its way
+        clearInspection();
+        reference = sent.reference;
         stage.classList.remove('empty');
         ejectBtn.disabled = false;
         stage.removeAttribute('aria-disabled');
@@ -195,8 +198,9 @@
             // Plate order follows area, not palette order. Read its actual ink.
             let a = 3;
             while (a < pixels.length && !pixels[a]) a += 4;
-            plates[i].tag.style.setProperty('--ink', a < pixels.length
-                ? `rgb(${pixels[a - 3]} ${pixels[a - 2]} ${pixels[a - 1]})` : 'transparent');
+            plates[i].ink = a < pixels.length
+                ? rgbToHex({ r: pixels[a - 3], g: pixels[a - 2], b: pixels[a - 1] }) : null;
+            plates[i].tag.style.setProperty('--ink', plates[i].ink || 'transparent');
             plates[i].text = i === r.plates.length - 1 ? 'K' : `P${i + 1}`;
         });
         clean = plates.map(P => copyOf(P.ctx.canvas));
@@ -248,11 +252,59 @@
         plates.forEach((P, i) => { P.text = i === plates.length - 1 ? 'K' : `P${i + 1}`; });
     }
 
-    // The tear, the one glitch this frame has: a few horizontal bands of
-    // every plate shift sideways together for three stepped frames, with a
-    // channel split, then the frame is whole again. It marks the frame's
-    // events (taking it apart, seating it) and, on the test card alone,
-    // comes now and then like a dead channel. Never with reduced motion.
+    // Keep the original hit planes fixed. A face-on copy avoids perspective
+    // compression and keeps the underlying photo aligned with the selected ink.
+    let reference, inspected = null;
+    const detail = document.createElement('canvas');
+    detail.className = 'proof-detail';
+    detail.setAttribute('aria-hidden', 'true');
+    stage.appendChild(detail);
+
+    function clearInspection() {
+        if (!inspected) return;
+        inspected.classList.remove('selected');
+        inspected = null;
+        stage.classList.remove('inspecting');
+    }
+    function inspect(layer) {
+        if (layer === inspected) return;
+        clearInspection();
+        if (!layer || !reference || !explode || stage.classList.contains('empty')) return;
+        const i = plates.findIndex(P => P.tag.parentNode === layer);
+        if (i < 0 || !clean[i]) return;
+        const ink = plates[i].ink;
+        if (detail.width !== W || detail.height !== H) {
+            detail.width = W;
+            detail.height = H;
+        }
+        const ctx = detail.getContext('2d');
+        ctx.fillStyle = ink && inkOn(ink) === '#FFFFFF' ? '#F5F0E8' : '#10131B';
+        ctx.fillRect(0, 0, W, H);
+        ctx.globalAlpha = 0.23;
+        ctx.drawImage(reference, 0, 0, W, H);
+        ctx.globalAlpha = 1;
+        ctx.drawImage(clean[i], 0, 0);
+        inspected = layer;
+        layer.classList.add('selected');
+        stage.classList.add('inspecting');
+    }
+
+    // A directional registration sweep accompanies the existing short tear.
+    const sweep = document.createElement('div');
+    sweep.className = 'proof-sweep';
+    stage.appendChild(sweep);
+    function scan(opening) {
+        if (still) return;
+        sweep.getAnimations().forEach(a => a.cancel());
+        sweep.animate([
+            { transform: 'translateX(0)', opacity: 0 },
+            { opacity: 1, offset: 0.12 },
+            { opacity: 0.9, offset: 0.82 },
+            { transform: 'translateX(900%)', opacity: 0 }
+        ], { duration: 510, direction: opening ? 'normal' : 'reverse', easing: 'steps(24)' });
+    }
+
+    // A few horizontal bands shift together for three frames.
     let clean = [], tearing = false, glitchTimer = 0, onScreen = false;
     function copyOf(canvas) {
         const c = document.createElement('canvas');
@@ -329,16 +381,19 @@
     });
 
     // ---- Take apart / install ----
-    let explode = 0, pendingStep;
+    let explode = 0, pendingStep, direction = 0;
     function setExplode(n) {
         clearTimeout(pendingStep);
         n = Math.max(0, Math.min(STEPS, n));
         if (n === explode) return;
+        clearInspection();
         const opening = explode === 0 && n > 0;
+        const nextDirection = Math.sign(n - explode);
+        if (nextDirection !== direction) scan(nextDirection > 0);
+        direction = nextDirection;
         explode = n;
         stage.style.setProperty('--e', (n / STEPS).toFixed(3));
         stage.classList.toggle('apart', n > 0);
-        FX.split(rig, 120);
         if (opening) {
             tear();
             plates.forEach((P, i) => setTimeout(() => FX.decode(P.tag, P.text, 260), i * 70));
@@ -367,8 +422,11 @@
 
     // One control: EJECT takes it apart, the same button seats it again
     const ejectBtn = $('proof-eject');
+    const hint = stage.parentNode.querySelector('.proof-hint');
+    const closedHint = hint.textContent;
     const syncEject = () => {
         const apart = explode > 0;
+        hint.textContent = apart ? 'HOVER A PLATE TO SEE ITS INK' : closedHint;
         ejectBtn.textContent = apart ? 'INSTALL' : 'EJECT PLATES';
         ejectBtn.setAttribute('aria-pressed', apart);
         stage.setAttribute('aria-valuenow', explode);
@@ -379,11 +437,20 @@
     let drag = null;
     stage.addEventListener('pointerdown', e => {
         if (e.button !== 0 || stage.classList.contains('empty')) return;
+        clearInspection();
         clearTimeout(pendingStep);
         drag = { x: e.clientX, start: explode, step: Math.min(50, stage.clientWidth / 9) };
         stage.setPointerCapture(e.pointerId);
     });
-    stage.addEventListener('pointermove', e => { if (drag) setExplode(drag.start + Math.round((e.clientX - drag.x) / drag.step)); });
+    stage.addEventListener('pointermove', e => {
+        if (drag) {
+            setExplode(drag.start + Math.round((e.clientX - drag.x) / drag.step));
+        } else if (e.pointerType !== 'touch' && !e.buttons) {
+            inspect(e.target.closest('.proof-layer'));
+        }
+    });
+    stage.addEventListener('pointerleave', clearInspection);
+    stage.addEventListener('lostpointercapture', () => { drag = null; });
     stage.addEventListener('pointerup', () => { drag = null; });
     stage.addEventListener('pointercancel', () => { drag = null; });
 
