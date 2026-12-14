@@ -1,5 +1,6 @@
 import * as T from './three.module.min.js';
 
+import {runningShoes} from './shoes.js';
 import {scarfTail} from './scarf.js';
 import {inkSurface, slosh} from './ink.js';
 
@@ -134,14 +135,7 @@ ball(mat(0x0b1326,.17),0,0,0,3.14,3.14,1.06,pupil);
 ball(cream,-.94,1.06,.96,.76,.76,.32,pupil);
 ball(cream,.84,-.83,1,.29,.29,.16,pupil);
 pupil.position.z=1.8;
-// Articulated feet with two different soles.
-for(const side of [-1,1]){
-    const x=side*6.9-2;
-    ball(rubber,x,-24,0,2.65,8,2.65,doll);
-    ball(dark,x,-30,1,5.2,3.55,6.8,doll);
-    ball(side<0?cyan:cream,x,-31.75,1.3,5.35,1.95,7,doll);
-    ball(cream,x,-29.7,4.4,4.65,2.45,3.65,doll);
-}
+runningShoes(doll,{cream,dark,rubber,cyan,coral});
 const tails=[
     scarfTail(body,[[-18,-7,-6],[-30,-8,-7],[-41,-12,-3],[-49,-10,0]],3.3,red,.75),
     scarfTail(body,[[-21,-7,-4],[-32,-5,-3],[-44,-4,2],[-54,2,5]],4.05,coral,0)
