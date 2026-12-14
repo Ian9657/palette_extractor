@@ -73,7 +73,69 @@ const ledges=((jelly && window.jellyRoute) || [
   [0,242,338,201,282],[1,466,523,392,394],[2,639,704,420,415],
   [2,824,856,533,533],[1,917,1008,530,488],[0,1042,1093,374,354],
   [1,1036,1135,276,211],[0,1141,1253,129,103]
-]).map(([z,l,r,a,b],id)=>({z,l,r,id,y:x=>dy+a+(b-a)*clamp((x-l)/(r-l),0,1)}));
+]).map(makeLedge);
+// Smooth the sampled edge with quadratic spans. Rendering, collision, the
+// landing guide and the shoes all read this same height field.
+function contour(points){
+  const samples=[];
+  let [x,y]=points[0];
+  for(let i=0;i<points.length;i++){
+    const [u,v]=points[i], [a,b]=points[i+1]||points[i];
+    const endX=(u+a)/2,endY=(v+b)/2;
+    for(let j=0;j<8;j++){
+      const t=j/8,q=1-t;
+      samples.push([q*q*x+2*q*t*u+t*t*endX,q*q*y+2*q*t*v+t*t*endY]);
+    }
+    x=endX;y=endY;
+  }
+  samples.push([x,y]);
+  const left=points[0][0],heights=[];
+  for(let col=left,i=1;col<=x;col++){
+    while(samples[i][0]<col)i++;
+    const [a,b]=samples[i-1],[u,v]=samples[i];
+    heights.push(b+(v-b)*(col-a)/(u-a));
+  }
+  return x=>{
+    const t=clamp(x-left,0,heights.length-1),i=Math.floor(t);
+    return dy+heights[i]+((heights[i+1]??heights[i])-heights[i])*(t-i);
+  };
+}
+function makeLedge([z,l,r,a,b,points],id){
+  const centre=(l+r)/2;
+  const y=points?contour(points):x=>dy+a+(b-a)*clamp((x-l)/(r-l),0,1);
+  return {id,z,centre,y,l,r,open:1,
+    grow(t){
+      if(!points)return;
+      this.open=t;
+      this.l=l+(centre-l)*.46*(1-t)+(points[0][0]-l)*t;
+      this.r=r-(r-centre)*.46*(1-t)+(points.at(-1)[0]-r)*t;
+    }};
+}
+const hazards=jelly?(window.jellyNoise||[]).map(n=>({...n,y:n.y+dy,spent:false})):[];
+let link=null,knock=0;
+function connect(id){
+  const next=ledges[id+1];
+  if(!jelly||!next||next.open===1)return;
+  if(still){next.grow(1);return}
+  link={from:ledges[id],next,age:0};
+}
+function advanceLink(dt){
+  if(!link)return;
+  link.age+=dt;
+  const t=clamp((link.age-.22)/.32,0,1);
+  link.next.grow(t*t*(3-2*t));
+  if(t===1)link=null;
+}
+function touchNoise(){
+  for(const n of hazards){
+    if(n.spent||Math.abs(p.z-n.z)>.25||Math.hypot(p.x-n.x,p.y-26-n.y)>22)continue;
+    n.spent=true;
+    knock=.105;
+    p.vx=p.x<n.x?-164:164;
+    spark(n.x,n.y,n.z,red,22);
+    tone(320,60,.16);
+  }
+}
 const textures=session?.textures||{};
 if(!session)for(const name of ['bg','k',...(jelly?['secondary']:[]),...layers.flatMap(l=>l.files)]){
   const img=new Image();img.src=(jelly?'jelly/':'')+name+'.png';textures[name]=img;
@@ -95,15 +157,22 @@ function spark(x,y,z,col,n){
 }
 const keys=new Set();
 let p,checkpoint,won,clock=0,view=0,cam=-335,camZ=0,lift=0,turn=0,viewSpeed=0,flash=0,trail=[],falls=0;
-const mid=s=>(s.l+s.r)/2;
+const mid=s=>s.centre;
+function restart(){
+  link=null;
+  for(const n of hazards)n.spent=false;
+  for(const s of ledges)s.grow(s.id===0?1:0);
+  spawn(0);
+}
 function spawn(id){
+  knock=0;connect(id);
   checkpoint=id;buffer=null;burst=[];flash=0;
   const floor=ledges[id],x=mid(floor);
   p={x,y:floor.y(x),z:floor.z,from:floor.z,target:floor.z,vx:0,vy:0,
     facing:1,floor,phase:1,coyote:.1,shifted:false,flight:0};
   trail=[];won=false;
 }
-spawn(0);
+restart();
 function leap(d){
   if(won||p.target+d<0||p.target+d>2)return;
   if(!p.floor&&p.coyote<=0){
@@ -134,7 +203,7 @@ function press(e){
   if(['KeyS','ArrowDown'].includes(e.code))leap(-1);
   if(e.code==='Space')leap(0);
   if(e.code==='KeyR'){
-    spawn(0);falls=jumps=reveal=0;drops.forEach(d=>d.taken=false);
+    restart();falls=jumps=reveal=0;drops.forEach(d=>d.taken=false);
   }
 };
 window.addEventListener('keydown',press,events);
@@ -161,6 +230,7 @@ function update(real){
   turn+=(crossing-turn)*(1-Math.exp(-real*(crossing?6:8)));
   lift+=(clamp(146-p.y,0,160)-lift)*(1-Math.exp(-real*9));
   if(jelly){
+    advanceLink(dt);
     if(complete())reveal=Math.min(1,reveal+dt*1.6);
     for(const a of burst){a.x+=dt*a.vx;a.y+=dt*a.vy;a.vy+=510*dt;a.life-=dt}
     burst=burst.filter(a=>a.life>0);
@@ -170,9 +240,10 @@ function update(real){
   }
   if(won)return;
   const dir=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
-  p.vx+=clamp(dir*286-p.vx,-dt*3400,dt*3400);
+  knock=Math.max(0,knock-dt);
+  if(!knock)p.vx+=clamp(dir*286-p.vx,-dt*3400,dt*3400);
   if(dir)p.facing=dir;
-  if(!dir&&!p.floor&&p.vy>0){
+  if(!knock&&!dir&&!p.floor&&p.vy>0){
     const pad=ledges.find(s=>s.z===p.target&&Math.abs(mid(s)-p.x)<24&&s.y(p.x)>p.y);
     if(pad){p.vx=0;p.x+=(mid(pad)-p.x)*Math.min(1,dt*8)}
   }
@@ -187,6 +258,7 @@ function update(real){
   if(p.floor&&(p.x<p.floor.l-7||p.x>p.floor.r+7))p.floor=null;
   if(p.floor){p.y=p.floor.y(p.x);return}
   p.coyote-=dt;p.vy+=1540*dt;p.y+=p.vy*dt;
+  if(jelly)touchNoise();
   for(const d of drops){
     if(d.taken||Math.abs(p.z-d.z)>.22||Math.hypot(p.x-d.x,p.y-29-d.y)>33)continue;
     d.taken=true;
@@ -201,6 +273,7 @@ function update(real){
       spark(p.x,s.y(p.x),s.z,layers[s.z].ink,10);
     }
     p.floor=s;p.y=s.y(p.x);p.vy=0;p.coyote=jelly?.13:.1;
+    connect(s.id);
     checkpoint=s.id;flash=.6;won=s.id===ledges.length-1;
     tone(160,won?1400:280+s.id*48,won?.7:.13);
     break;
@@ -286,22 +359,78 @@ function city(){
     c.restore();
   }
 }
+function drawContour(s,ink,active){
+  const color=colors[2-s.z];
+  const edge=new Path2D();
+  edge.moveTo(s.l,s.y(s.l));
+  for(let x=s.l+1;x<s.r;x++)edge.lineTo(x,s.y(x));
+  edge.lineTo(s.r,s.y(s.r));
+  const wash=new Path2D(edge);
+  for(let x=s.r;x>s.l;x-=2){
+    const t=(x-s.l)/(s.r-s.l);
+    wash.lineTo(x,s.y(x)+(10+3*Math.sin(x*.44))*Math.sin(t*Math.PI));
+  }
+  c.fillStyle=color+'b8';c.fill(wash);
+  c.lineJoin='round';c.lineCap='round';
+  c.strokeStyle=dark;c.lineWidth=6;c.stroke(edge);
+  c.strokeStyle=color;c.lineWidth=4;c.stroke(edge);
+  c.strokeStyle=active?white:ink;c.lineWidth=active?2.6:1.6;
+  glow(ink,active?9:3);c.stroke(edge);glow(ink,0);
+  if(active||p.floor===s){
+    for(const x of [s.l,s.r])dot(x,s.y(x),2.6,white);
+  }
+}
+function drawLink(){
+  if(!link)return;
+  const {from,next,age}=link;
+  const a=point(mid(from),from.y(mid(from)),from.z);
+  const b=point(mid(next),next.y(mid(next)),next.z);
+  const ink=layers[next.z].ink;
+  c.save();
+  if(age<.22){
+    for(let i=0;i<7;i++){
+      const t=clamp(age/.22-i*.042,0,1);
+      c.globalAlpha=1-i/7;
+      dot(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t-28*Math.sin(Math.PI*t),4-i*.4,ink);
+    }
+  }else{
+    c.globalAlpha=1-next.open;
+    glow(ink,10);
+    for(const x of [next.l,next.r]){
+      const v=point(x,next.y(x),next.z);
+      dot(v.x,v.y,6,white);
+    }
+  }
+  c.restore();
+}
+function drawNoise(){
+  for(const n of hazards){
+    if(n.spent)continue;
+    const v=point(n.x,n.y,n.z),near=Math.abs(n.z-p.z)<.25||p.target===n.z;
+    c.save();c.translate(v.x,v.y);
+    c.globalAlpha=near?1:.48;
+    const beat=still?0:Math.sin(clock*6);
+    dot(0,0,12,dark);
+    for(const [x,y,r] of n.dots){
+      const scale=1+.13*beat;
+      box(x*scale-r/2,y*scale-r/2,r,r,red);
+    }
+    for(const side of [-1,1]){
+      const x=side*(16+beat);
+      line(x,-9,x,-15,red,2);line(x,-15,x-side*7,-15,red,2);
+      line(x,9,x,15,red,2);line(x,15,x-side*7,15,red,2);
+    }
+    line(-4,-4,4,4,white,2);line(4,-4,-4,4,white,2);
+    c.restore();
+  }
+}
 function drawRims(z,distance,ink){
     for(const s of ledges)if(s.z===z){
       const active=s.id===checkpoint+1;
       c.globalAlpha=active?1:1-.36*clamp(distance,0,1);
       const col=(!jelly&&!s.id)||(jelly&&active)?white:ink;
       if(jelly){
-        c.save();c.translate(s.l,s.y(s.l));
-        const dy=s.y(s.r)-s.y(s.l),w=Math.hypot(s.r-s.l,dy);
-        c.rotate(Math.atan2(dy,s.r-s.l));
-        box(-2,-3,w+4,16,dark);
-        box(0,3,w,8,ink+'4a');
-        for(let x=5;x<w-4;x+=9)line(x,10,x+3,6,ink,1.5);
-        glow(ink,active?18:6);box(0,-2,w,5,col);glow(ink,0);
-        for(const x of [0,w])box(x-2,-5,4,12,col);
-        if(s===p.floor)box(0,10,w,2,white);
-        c.restore();continue;
+        c.save();drawContour(s,ink,active);c.restore();continue;
       }
       line(s.l,s.y(s.l),s.r,s.y(s.r),dark,10);
       glow(ink,active?16:5);line(s.l,s.y(s.l),s.r,s.y(s.r),col,5);glow(col,0);
@@ -355,7 +484,8 @@ function drawDrops(){
 }
 function runner(){
   const m=matrix(p.z),s=p.floor;
-  const slope=s?clamp((m.b+m.d*(s.y(s.r)-s.y(s.l))/(s.r-s.l))/m.a,-.66,.66):0;
+  const l=s&&Math.max(s.l,p.x-12),r=s&&Math.min(s.r,p.x+12);
+  const slope=s?clamp((m.b+m.d*(s.y(r)-s.y(l))/(r-l))/m.a,-.66,.66):0;
   if(!actor?.draw(c,p,clock,view,flash,drops,slope))paletteRunner();
 }
 // Project one registration point through all plates. The highlighted
@@ -390,7 +520,7 @@ function depthGuide(foot){
 function draw(){
   c.setTransform(unit,0,0,unit,-left*unit,-topEdge*unit);
   city();
-  if(jelly)drawDrops();
+  if(jelly){drawLink();drawNoise();drawDrops()}
   const foot=point(p.x,p.y,p.z);
   depthGuide(foot);
   const next=ledges[checkpoint+1];

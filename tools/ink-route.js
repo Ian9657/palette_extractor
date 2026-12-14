@@ -43,7 +43,7 @@ function edges(mask, z) {
                 if(r-l<36 || Math.abs(a-b)>.85*(r-l))continue;
                 const slope=(b-a)/(r-l);
                 if(points.slice(i,j+1).some(([x,y])=>Math.abs(y-a-slope*(x-l))>8))continue;
-                best={z,l,r,a,b,x:(l+r)/2,y:(a+b)/2};
+                best={z,l,r,a,b,points,x:(l+r)/2,y:(a+b)/2};
             }
             if(best)candidates.push(best);
         }
@@ -84,6 +84,49 @@ function route(masks) {
         }
     }
     if(!best)throw Error('No three-layer route to the bell');
-    return best.steps.map(({z,l,r,a,b})=>[z,l,r,a,b]);
+    // Keep the original landing centres. Only extend onto a connected
+    // shoulder of the same patch, and never across a steep drop.
+    return best.steps.map(({z,l,r,a,b,points})=>{
+        let first=points.findIndex(p=>p[0]===l),last=points.findIndex(p=>p[0]===r);
+        while(first>0&&l-points[first-1][0]<=20&&Math.abs(points[first-1][1]-a)<=12)first--;
+        while(last+1<points.length&&points[last+1][0]-r<=20&&Math.abs(points[last+1][1]-b)<=12)last++;
+        return [z,l,r,a,b,points.slice(first,last+1)];
+    });
 }
 module.exports.route=route;
+
+// Small isolated islands rejected by the platform detector.
+function flecks(mask){
+    const seen=new Uint8Array(mask.length),out=[];
+    for(let i=0;i<mask.length;i++){
+        if(!mask[i]||seen[i])continue;
+        const pixels=[i];
+        seen[i]=1;
+        for(let j=0;j<pixels.length;j++){
+            const p=pixels[j];
+            for(const n of [p-1280,p+1280,p-1,p+1]){
+                if(!mask[n]||seen[n]||Math.abs(n%1280-p%1280)>1)continue;
+                pixels.push(n);seen[n]=1;
+            }
+        }
+        if(pixels.length<4||pixels.length>65)continue;
+        const x=Math.round(pixels.reduce((s,p)=>s+p%1280,0)/pixels.length);
+        const y=Math.round(pixels.reduce((s,p)=>s+Math.floor(p/1280),0)/pixels.length);
+        out.push([x,y,pixels.length]);
+    }
+    return out;
+}
+
+// Two hand-picked approach corridors for the jellyfish trial. Retain the
+// actual dots around the nearest island. No ink means no hazard.
+function noise(masks){
+    return [['primary',2,388,248],['text',0,650,136]].flatMap(([name,z,x,y])=>{
+        const dots=flecks(masks[name]);
+        const distance=([u,v])=>Math.hypot(u-x,v-y);
+        const group=dots.filter(p=>distance(p)<=15).sort((a,b)=>distance(a)-distance(b));
+        if(group.length<3)return [];
+        const [cx,cy]=group[0];
+        return [{z,x:cx,y:cy,dots:group.slice(0,12).map(([u,v,n])=>[u-cx,v-cy,Math.round(Math.sqrt(n))])}];
+    });
+}
+module.exports.noise=noise;
