@@ -1,5 +1,7 @@
 import * as T from './three.module.min.js';
 
+import {inkSurface, slosh} from './ink.js';
+
 const $=s=>document.querySelector(s), canvas=$('#stage');
 const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
 renderer.setPixelRatio(Math.min(2,devicePixelRatio));
@@ -29,12 +31,21 @@ for(const [x,y,z,w,h,power] of [[-42,68,52,60,30,4],[42,53,68,30,16,6],[25,53,68
 }
 const pmrem=new T.PMREMGenerator(renderer);
 scene.environment=pmrem.fromScene(studio).texture;
+// Narrow strip lights reflected only by the wet ink.
+for(const [x,y,z,w,h] of [[60,4,9,15,3],[60,8,9,8,1.5],[-9,10,60,14,3],[-9,14,60,7,1.5]]){
+    mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:new T.Color(6,6,6)}),x,y,z,studio).lookAt(0,0,0);
+}
+const wetStudio=pmrem.fromScene(studio,.01,.1,100,256).texture;
 pmrem.dispose();
 scene.add(new T.HemisphereLight(0xfffbef,0xafaaca,1.05));
 for(const [x,y,z,color,intensity] of [[-50,70,70,0xfff6ec,1.46],[55,32,60,0xfffaff,1.03],[50,30,-40,0xbcecff,2.2]]){
     const lamp=new T.DirectionalLight(color,intensity);
     lamp.position.set(x,y,z);scene.add(lamp);
 }
+const bounce=new T.DirectionalLight(0xffffff,.47);
+bounce.position.set(-60,-23,5);scene.add(bounce);
+const rim=new T.DirectionalLight(0xffffff,.85);
+rim.position.set(55,24,-29);scene.add(rim);
 // Same cubic control points as icon.svg, centred and flipped into world space.
 const wells=[[-15,7],[-2,16.5],[13,14]];
 function shell(material,z,depth,bevel,open=false){
@@ -66,7 +77,28 @@ function shell(material,z,depth,bevel,open=false){
 shell(dark,-4.8,6,.95);
 shell(cyan,-4.6,1.2,1.12);
 shell(cream,-7,1.2,1.35);
-shell(cream,1.55,5.3,1.18,true);
+// Bake contact falloff around the five sockets in the icon's XY coordinates.
+const enamel=new T.MeshPhysicalMaterial({color:0xf8f2e4,roughness:.47,
+    clearcoat:.36,clearcoatRoughness:.29});
+const face=shell(enamel,1.55,5.3,1.18,true);
+const {position,uv}=face.geometry.attributes;
+for(let i=0;i<position.count;i++)uv.setXY(i,position.getX(i)/64+.5,position.getY(i)/64+.5);
+const mask=document.createElement('canvas');
+mask.width=mask.height=1024;
+const paint=mask.getContext('2d');
+paint.scale(16,16);
+paint.fillStyle='white';paint.fillRect(0,0,64,64);
+for(const [x,y,r=6.5] of [...wells,[16,-.4,5],[-12,-14,5]]){
+    const fade=paint.createRadialGradient(32+x,32-y,r-.2,32+x,32-y,r+2.4);
+    fade.addColorStop(0,'#0006');fade.addColorStop(.36,'#0002');fade.addColorStop(1,'#0000');
+    paint.fillStyle=fade;paint.fillRect(0,0,64,64);
+}
+enamel.map=new T.CanvasTexture(mask);
+const grain=new Uint8Array(512*512);
+for(let i=0;i<grain.length;i++)grain[i]=Math.random()*256;
+enamel.bumpMap=new T.DataTexture(grain,512,512,T.RedFormat);
+enamel.bumpMap.needsUpdate=true;
+enamel.bumpScale=.012;
 function turned(profile,material,x,y,z=0){
     const geo=new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),96);
     const obj=mesh(geo,material,x,y,z);
@@ -78,7 +110,10 @@ const liquids=wells.map(([x,y])=>{
     turned([[0,2.3],[4,2.3],[4.6,2.5],[5,3.2],[5.1,7.6],[5.2,8.18],[5.55,8.55],
         [6.1,8.55],[6.54,8.25],[6.66,7.85],[6.66,7.3]],dark,x,y);
     turned([[0,2.42],[3.8,2.42],[4.45,2.64],[4.9,3.2],[5,4],[5,7.9]],steel,x,y);
-    const liquid=turned([[0,1.85],[1,1.82],[2,1.68],[3,1.39],[4,.93],[4.55,.54],[4.85,.35],[5.08,.48],[5.08,-.5]],mat(0xffffff,.085),x,y);
+    const liquid=inkSurface();
+    liquid.material.envMap=wetStudio;
+    liquid.position.set(x,y,0);
+    doll.add(liquid);
     return liquid;
 });
 // Glossy inset eye and thumb mark.
@@ -142,19 +177,24 @@ const views=[...document.querySelectorAll('#views button')];
 const slider=$('#fill'),mini=$('#mini canvas'),preview=mini.getContext('2d');
 let source=1,yaw=Math.PI/4,pitch=.12,target=yaw,drag,frame;
 function mark(buttons,index){buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===index))}
+let level=0;
+function reshape(x,y){
+    liquids.forEach((liquid,i)=>liquid.userData.reshape(level,x*(1-i*.09),y+x*(i-1)*.14));
+}
+const impulse=slosh((x,y)=>{reshape(x,y);render()});
 function fill(){
-    const level=slider.valueAsNumber/100;
+    level=slider.valueAsNumber/100;
     mark(inkButtons,level?source:0);
     $('output').textContent=slider.value+'%';
     liquids.forEach((liquid,i)=>{
         liquid.visible=level>0;
-        // A small bead spreads across the bottom before reaching the rim.
-        const spread=Math.min(1,Math.sqrt(level/.34));
-        liquid.scale.set(spread,.55+.45*level,spread);
-        liquid.position.z=2.76+level*5.18;
+        liquid.position.z=2.43+Math.max(0,level-.34)*7.93;
         liquid.material.color.set(sources[source][i]);
         liquid.material.emissive.copy(liquid.material.color).multiplyScalar(.18);
     });
+    reshape(0,0);
+    bounce.color.set(sources[source][0]);
+    rim.color.set(sources[source][1]);
     mini.style.backgroundImage='url(../../samples/'+(source===1?'jellyfish':'neon-city')+'.jpg)';
     render();
 }
@@ -173,7 +213,10 @@ inkButtons.forEach((btn,i)=>{
     };
 });
 slider.oninput=fill;
+let lastYaw=yaw,lastPitch=pitch;
 function render(){
+    if(level&&(lastYaw!==yaw||lastPitch!==pitch))impulse(yaw-lastYaw,pitch-lastPitch);
+    lastYaw=yaw;lastPitch=pitch;
     doll.rotation.set(pitch,yaw,0,'XYZ');
     const unit=canvas.clientHeight/(2*camera.top);
     // Leave room for the asymmetric scarf on narrow screens.
@@ -184,7 +227,8 @@ function render(){
     ground.style.opacity=Math.max(0,1-Math.abs(pitch)*1.4);
     renderer.render(scene,camera);
     const w=mini.clientWidth,h=mini.clientHeight;
-    mini.width=w*2;mini.height=h*2;
+    if(mini.width!==w*2||mini.height!==h*2){mini.width=w*2;mini.height=h*2}
+    else preview.clearRect(0,0,mini.width,mini.height);
     const scale=2*.79*(camera.top-camera.bottom)/canvas.height;
     preview.drawImage(canvas,w-canvas.width*scale/2-1.58*doll.position.x,h-canvas.height*scale/2,canvas.width*scale,canvas.height*scale);
 }
