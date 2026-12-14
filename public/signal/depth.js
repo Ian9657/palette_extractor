@@ -111,6 +111,10 @@ function makeLedge([z,l,r,a,b,points],id){
       this.r=r-(r-centre)*.46*(1-t)+(points.at(-1)[0]-r)*t;
     }};
 }
+const shortcut=jelly&&window.jellyShortcut?makeLedge(window.jellyShortcut,4):null;
+let anchor;
+function atFork(){return shortcut&&(checkpoint===2||anchor===shortcut)}
+function supports(){return atFork()?[...ledges,shortcut]:ledges}
 const hazards=jelly?(window.jellyNoise||[]).map(n=>({...n,y:n.y+dy,spent:false})):[];
 let link=null,knock=0;
 // Only the upcoming landing exchanges ink. The player's current support
@@ -148,7 +152,7 @@ function connect(id){
   const next=ledges[id+1];
   if(!jelly||!next||next.open===1)return;
   if(still){next.grow(1);return}
-  link={from:ledges[id],next,age:0};
+  link={from:anchor,next,age:0};
 }
 function advanceLink(dt){
   if(!link)return;
@@ -199,12 +203,14 @@ function restart(){
   for(const s of ledges)s.grow(s.id===0?1:0);
   spawn(0);
 }
-function spawn(id){
-  knock=0;connect(id);
+function spawn(id,floor=ledges[id]){
+  // A direction held through a fall must not walk the new spawn off again.
+  if(jelly)for(const key of ['KeyA','KeyD','ArrowLeft','ArrowRight'])keys.delete(key);
+  anchor=floor;knock=0;connect(id);
   checkpoint=id;buffer=null;burst=[];flash=0;
-  const floor=ledges[id],x=mid(floor);
+  const x=mid(floor);
   p={x,y:floor.y(x),z:floor.z,from:floor.z,target:floor.z,vx:0,vy:0,
-    facing:1,floor,phase:1,coyote:.1,shifted:false,flight:0};
+    facing:1,floor,phase:1,coyote:jelly?.15:.1,shifted:false,flight:0,queued:0};
   trail=[];won=false;
 }
 restart();
@@ -213,16 +219,21 @@ function leap(d){
   if(!p.floor&&p.coyote<=0){
     if(!jelly)return;
     // A late input belongs to the next jump, not to a last-frame layer switch.
-    const imminent=p.vy>0&&ledges.some(s=>s.z===p.target&&p.x>=s.l-9&&p.x<=s.r+9&&
+    const imminent=p.vy>0&&supports().some(s=>s.z===p.target&&p.x>=s.l-9&&p.x<=s.r+9&&
       s.y(p.x)>=p.y&&s.y(p.x)-p.y<p.vy*.11+9);
     if(imminent){buffer={d,until:clock+.125};return}
-    if(!d||p.shifted||p.flight<.12)return;
+    if(!d||p.shifted)return;
+    if(p.flight<.12){
+      if(p.flight>=.035)p.queued=d;
+      return;
+    }
+    p.queued=0;
     p.from=p.z;p.target+=d;p.phase=0;p.shifted=true;
     spark(p.x,p.y-22,p.z,layers[p.target].ink,15);
     tone(870,290,.16);
     return;
   }
-  buffer=null;jumps++;p.flight=0;p.shifted=false;
+  buffer=null;jumps++;p.flight=0;p.queued=0;p.departed=null;p.shifted=false;
   p.from=p.z;p.target+=d;p.phase=0;p.vy=-785;p.floor=null;p.coyote=0;
   tone(d?200:320,d>0?920:d<0?100:620,.26);
 }
@@ -272,17 +283,20 @@ function update(real){
     burst=burst.filter(a=>a.life>0);
     if(buffer&&clock>buffer.until)buffer=null;
     if(buffer&&p.floor)leap(buffer.d);
-    if(!p.floor)p.flight+=dt;
+    if(!p.floor){
+      p.flight+=dt;
+      if(p.queued&&p.flight>=.12)leap(p.queued);
+    }
   }
   if(won)return;
   const dir=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
   knock=Math.max(0,knock-dt);
   // Give the impact a short impulse, then ease steering back in.
-  const steering=3400*dt*clamp(1-knock/.065,0,1);
+  const steering=(jelly&&p.floor&&!dir?6800:3400)*dt*clamp(1-knock/.065,0,1);
   p.vx+=clamp(dir*286-p.vx,-steering,steering);
   if(dir)p.facing=dir;
   if(!knock&&!dir&&!p.floor&&p.vy>0){
-    const pad=ledges.find(s=>s.z===p.target&&Math.abs(mid(s)-p.x)<24&&s.y(p.x)>p.y);
+    const pad=supports().find(s=>s!==p.departed&&s.z===p.target&&Math.abs(mid(s)-p.x)<24&&s.y(p.x)>p.y);
     if(pad){p.vx=0;p.x+=(mid(pad)-p.x)*Math.min(1,dt*8)}
   }
   const oldX=p.x,oldY=p.y;
@@ -293,7 +307,12 @@ function update(real){
   if(!jelly&&p.target===1&&p.y>300+dy&&p.y<540+dy&&Math.abs(p.x-802)<16){
     p.x=oldX<802?786:818;p.vx=0;
   }
-  if(p.floor&&(p.x<p.floor.l-7||p.x>p.floor.r+7))p.floor=null;
+  if(p.floor&&(p.x<p.floor.l-7||p.x>p.floor.r+7)){
+    // Landing tolerance is wider than the walk-off margin. Do not
+    // immediately recapture the ledge the runner just left.
+    if(jelly)p.departed=p.floor;
+    p.floor=null;p.flight=0;p.queued=0;
+  }
   if(p.floor){p.y=p.floor.y(p.x);return}
   p.coyote-=dt;p.vy+=1540*dt;p.y+=p.vy*dt;
   if(jelly)touchNoise();
@@ -303,20 +322,20 @@ function update(real){
     spark(d.x,d.y,d.z,colors[2-d.z],24);
     tone(530,complete()?1860:960,.32);
   }
-  for(const s of ledges){
-    if(s.z!==p.target||p.phase<1||p.x<s.l-9||p.x>s.r+9)continue;
+  for(const s of supports()){
+    if(s===p.departed||s.z!==p.target||p.phase<1||p.x<s.l-9||p.x>s.r+9)continue;
     if(oldY>s.y(oldX)+1||p.y<s.y(p.x)||p.vy<0)continue;
     if(jelly){
       p.x=clamp(p.x,s.l,s.r);
       spark(p.x,s.y(p.x),s.z,layers[s.z].ink,10);
     }
-    p.floor=s;p.y=s.y(p.x);p.vy=0;p.coyote=jelly?.13:.1;
-    connect(s.id);
+    p.departed=null;p.floor=s;p.y=s.y(p.x);p.vy=0;p.coyote=jelly?.15:.1;
+    anchor=s;connect(s.id);
     checkpoint=s.id;flash=.6;won=s.id===ledges.length-1;
     tone(160,won?1400:280+s.id*48,won?.7:.13);
     break;
   }
-  if(p.y>755){falls++;spawn(checkpoint);tone(240,48,.3)}
+  if(p.y>755){falls++;spawn(checkpoint,anchor);tone(240,48,.3)}
 }
 // Orthographic side view with continuous camera travel in X and Z.
 function openness(){return view+(1-view)*turn*.32}
@@ -518,6 +537,13 @@ function drawNoise(){
   }
 }
 function drawRims(z,distance,ink){
+    if(atFork()&&z===shortcut.z){
+      c.save();
+      const aiming=p.target===z||anchor===shortcut;
+      c.globalAlpha=aiming?1:.16+.84*view;
+      drawContour(shortcut,ink,aiming||view>.45);
+      c.restore();
+    }
     for(const s of ledges)if(s.z===z){
       const active=s.id===checkpoint+1;
       c.globalAlpha=active?1:1-.36*clamp(distance,0,1);
@@ -633,13 +659,29 @@ function draw(){
   const ink=layers[p.target].ink;
   if(next){
     const tutorial=!jelly||checkpoint<2;
+    if(shortcut&&checkpoint===2&&view>.1){
+      // Mark the optional edge independently of the rotating main landing.
+      const x=mid(shortcut),dest=point(x,shortcut.y(x),shortcut.z);
+      const col=layers[shortcut.z].ink;
+      c.save();c.globalAlpha=view*.95;
+      c.strokeStyle=col;c.lineWidth=2;c.setLineDash([2,7]);
+      c.beginPath();c.moveTo(foot.x,foot.y-8);
+      c.quadraticCurveTo((foot.x+dest.x)/2,Math.min(foot.y,dest.y)-44,dest.x,dest.y);
+      c.stroke();c.setLineDash([]);
+      glow(col,8);
+      for(const x of [shortcut.l,shortcut.r]){
+        const v=point(x,shortcut.y(x),shortcut.z);
+        dot(v.x,v.y,3,white);
+      }
+      c.restore();
+    }
     const x=mid(next),y=next.y(x);
-    const dest=point(x,y,next.z),d=next.z-ledges[checkpoint].z;
+    const dest=point(x,y,next.z),d=next.z-anchor.z;
     const key=d>0?'W':d<0?'S':'SPACE';
     const color=layers[next.z].ink;
     if(view>.001){
       // Separate the lateral distance from the depth change at the landing.
-      const source=ledges[checkpoint];
+      const source=anchor;
       const start=point(mid(source),source.y(mid(source)),source.z);
       const guide=point(x,y,source.z);
       c.save();c.globalAlpha=view*.92;
@@ -673,6 +715,8 @@ function draw(){
   }
   if(jelly&&!won){
     if(!p.floor)hint.textContent=p.shifted?'已换层 · 松开方向键刹车':'空中可再按一次 W / S 换层';
+    else if(checkpoint===2&&shortcut)hint.textContent=looking()?'近景金色边缘可抄近路 · 松开 Shift 后主路继续轮换':'按住 Shift 找近景的金色捷径，或沿亮边前进';
+    else if(anchor===shortcut)hint.textContent='已上近景捷径 · 按住 Shift 锁定下一块亮边';
     else if(complete()&&!junctions.has(checkpoint+1))hint.textContent='三色收齐 · 水母原色已恢复';
     else if(!jumps)hint.textContent='W + D 起跳 · 收集三滴油墨还原照片，或直接冲顶';
   }
@@ -687,7 +731,7 @@ function draw(){
     c.restore();
   }
   if(!p.floor){
-    for(const s of ledges)if(s.z===p.target&&p.x>=s.l-8&&p.x<=s.r+8&&s.y(p.x)>p.y){
+    for(const s of supports())if(s.z===p.target&&p.x>=s.l-8&&p.x<=s.r+8&&s.y(p.x)>p.y){
       const t=point(p.x,s.y(p.x),s.z);
       c.setLineDash([4,6]);line(foot.x,foot.y,t.x,t.y,white,2);c.setLineDash([]);
       cross(t.x,t.y,white);
@@ -715,7 +759,7 @@ function draw(){
   const layer=layers.findIndex((_,z)=>onPlane({z}));
   const location=jelly&&layer!==-1?'0'+(layer+1)+' '+layers[layer].name:p.floor?layers[p.floor.z].name:'空中';
   label(location+'    '+(checkpoint+1)+' / '+ledges.length,0,20,20,white);
-  for(let i=0;i<ledges.length;i++)box(i*24,31,19,4,i<=checkpoint?layers[ledges[i].z].ink:'#475177');
+  for(let i=0;i<ledges.length;i++)box(i*24,31,19,4,i<=checkpoint?layers[(i===checkpoint?anchor:ledges[i]).z].ink:'#475177');
   if(jelly){
     c.translate(-224,0);
     box(-8,0,201,34,'#07122ad9');

@@ -144,3 +144,13 @@ function alternates(masks){
     return out;
 }
 module.exports.alternates=alternates;
+
+// The gold ridge under the bell offers a shorter, steeper approach from
+// the third landing. Keep it optional if the source separation changes.
+function shortcut(masks){
+    const ridge=edges(masks.text,0).find(s=>s.l===416&&s.r===504);
+    if(!ridge)return null;
+    const points=ridge.points.filter(([x])=>x>=428&&x<=480);
+    return [0,428,480,points[0][1],points.at(-1)[1],points];
+}
+module.exports.shortcut=shortcut;

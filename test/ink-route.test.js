@@ -50,3 +50,19 @@ test('jelly junctions have a same-plane path and a reachable depth change', () =
         }
     }
 });
+
+test('the near-plane shortcut connects landing three to both versions of landing six', () => {
+    const window = {};
+    vm.runInNewContext(fs.readFileSync(require.resolve('../public/signal/jelly/route.js'), 'utf8'), {window});
+    const gold = window.jellyShortcut;
+    const from = window.jellyRoute[2];
+    assert.equal(gold[0], 0);
+    assert.equal(gold[5][0][0], gold[1]);
+    assert.equal(gold[5].at(-1)[0], gold[2]);
+    for (const [a,b] of [[from,gold],[gold,window.jellyRoute[5]],[gold,window.jellyAlternates[5]]]) {
+        assert.ok(Math.abs(a[0]-b[0]) <= 1);
+        const rise = (a[3]+a[4]-b[3]-b[4])/2;
+        const flight = (785+Math.sqrt(785**2-2*1540*rise))/1540;
+        assert.ok((b[1]+b[2]-a[1]-a[2])/2 < 286*(flight-.17));
+    }
+});
