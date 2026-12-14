@@ -104,10 +104,11 @@ function contrastRatio(c1, c2) {
     return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 }
 
-// Ink colour (#1a1a1a or paper) that reads on top of a swatch
+// Pick the higher-contrast ink for labels and text on primary buttons.
 function inkOn(hex) {
-    const { r, g, b } = hexToRgb(hex);
-    return (r * 299 + g * 587 + b * 114) / 1000 > 128 ? '#1a1a1a' : '#F5F0E8';
+    const bg = hexToRgb(hex);
+    return contrastRatio(bg, hexToRgb('#000000')) >= contrastRatio(bg, hexToRgb('#FFFFFF'))
+        ? '#000000' : '#FFFFFF';
 }
 
 // ---- Seeded RNG ----
@@ -156,7 +157,9 @@ function saliencyMap(data, width, height) {
         sal[p] = data[p * 4 + 3] < MIN_ALPHA ? 0 : Math.sqrt(dL * dL + dA * dA + dB * dB);
     }
     const sorted = Float32Array.from(sal).sort();
-    const top = sorted[Math.floor(n * 0.99)] || 1;
+    // Transparent pixels contribute leading zeros. Skip exactly those zeros
+    // so extra transparent padding cannot change the visible percentile.
+    const top = sorted[n - count + Math.floor(count * 0.99)] || 1;
     for (let p = 0; p < n; p++) sal[p] = Math.min(1, sal[p] / top);
     return sal;
 }

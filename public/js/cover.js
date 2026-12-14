@@ -73,7 +73,7 @@ async function renderCover() {
     // Masthead line
     ctx.fillStyle = T.ink;
     ctx.font = '600 17px "IBM Plex Mono"'; track(ctx, '0.12em');
-    ctx.fillText('VOL. 01 — SIGNAL EDITION', M, 104);
+    ctx.fillText('VOL. 02 — SIGNAL EDITION', M, 104);
     ctx.textAlign = 'center'; ctx.fillText(`ISSUE ${issue}`, W / 2, 104); ctx.textAlign = 'left';
     ctx.textAlign = 'right'; ctx.fillText(date, W - M, 104); ctx.textAlign = 'left';
     ctx.fillRect(M, 122, W - 2 * M, 1);
