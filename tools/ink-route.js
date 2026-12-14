@@ -130,3 +130,17 @@ function noise(masks){
     });
 }
 module.exports.noise=noise;
+
+// Extra middle-plane landings for the two junctions in the jellyfish.
+function alternates(masks){
+    const middle=edges(masks.accent,1);
+    const out={};
+    for(const [id,left,top] of [[3,408,362],[5,544,232]]){
+        const pad=middle.find(p=>p.l===left&&p.a===top);
+        if(!pad)continue;
+        const {z,l,r,a,b,points}=pad;
+        out[id]=[z,l,r,a,b,points.filter(([x])=>x>=l&&x<=r)];
+    }
+    return out;
+}
+module.exports.alternates=alternates;

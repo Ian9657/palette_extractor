@@ -113,7 +113,38 @@ function makeLedge([z,l,r,a,b,points],id){
 }
 const hazards=jelly?(window.jellyNoise||[]).map(n=>({...n,y:n.y+dy,spent:false})):[];
 let link=null,knock=0;
+// Only the upcoming landing exchanges ink. The player's current support
+// and the target of a jump in progress must never move to another plane.
+const junctions=new Map();
+if(jelly)for(const [key,data] of Object.entries(window.jellyAlternates||{})){
+  const id=Number(key);
+  junctions.set(id,[ledges[id],makeLedge(data,id)]);
+}
+const period=2.6;
+let dwell=0;
+function advanceJunction(dt){
+  const id=checkpoint+1,pair=junctions.get(id);
+  if(!pair||!p.floor||link||still)return;
+  if(looking()){
+    // Leave time to release Shift and jump even at the end of a cycle.
+    dwell=Math.min(dwell,period-.6);
+    return;
+  }
+  dwell+=dt;
+  if(dwell<period)return;
+  dwell=0;
+  const old=ledges[id],next=old===pair[0]?pair[1]:pair[0];
+  next.grow(0);
+  ledges[id]=next;
+  link={from:old,next,age:0};
+}
 function connect(id){
+  dwell=0;
+  const pair=junctions.get(id+1);
+  if(pair&&!ledges[id+1].open){
+    const choice=still?Number(id===2):Math.floor(clock/period)%2;
+    ledges[id+1]=pair[choice];
+  }
   const next=ledges[id+1];
   if(!jelly||!next||next.open===1)return;
   if(still){next.grow(1);return}
@@ -160,6 +191,9 @@ let p,checkpoint,won,clock=0,view=0,cam=-335,camZ=0,lift=0,turn=0,viewSpeed=0,fl
 const mid=s=>s.centre;
 function restart(){
   link=null;
+  for(const [id,pair] of junctions){
+    ledges[id]=pair[0];pair[1].grow(0);
+  }
   for(const n of hazards)n.spent=false;
   for(const s of ledges)s.grow(s.id===0?1:0);
   spawn(0);
@@ -231,6 +265,7 @@ function update(real){
   lift+=(clamp(146-p.y,0,160)-lift)*(1-Math.exp(-real*9));
   if(jelly){
     advanceLink(dt);
+    advanceJunction(dt);
     if(complete())reveal=Math.min(1,reveal+dt*1.6);
     for(const a of burst){a.x+=dt*a.vx;a.y+=dt*a.vy;a.vy+=510*dt;a.life-=dt}
     burst=burst.filter(a=>a.life>0);
@@ -360,24 +395,52 @@ function city(){
   }
 }
 function drawContour(s,ink,active){
-  const color=colors[2-s.z];
-  const edge=new Path2D();
-  edge.moveTo(s.l,s.y(s.l));
-  for(let x=s.l+1;x<s.r;x++)edge.lineTo(x,s.y(x));
-  edge.lineTo(s.r,s.y(s.r));
-  const wash=new Path2D(edge);
-  for(let x=s.r;x>s.l;x-=2){
-    const t=(x-s.l)/(s.r-s.l);
-    wash.lineTo(x,s.y(x)+(10+3*Math.sin(x*.44))*Math.sin(t*Math.PI));
+  const color=colors[2-s.z],standing=s===p.floor;
+  // A tapered lip of the source ink. Fade into the photo instead of
+  // outlining the collision path, and expose its thickness in side view.
+  const lip=new Path2D(),edge=new Path2D();
+  lip.moveTo(s.l,s.y(s.l));edge.moveTo(s.l,s.y(s.l));
+  for(let x=s.l+1;x<s.r;x++){
+    lip.lineTo(x,s.y(x));edge.lineTo(x,s.y(x));
   }
-  c.fillStyle=color+'b8';c.fill(wash);
-  c.lineJoin='round';c.lineCap='round';
-  c.strokeStyle=dark;c.lineWidth=6;c.stroke(edge);
-  c.strokeStyle=color;c.lineWidth=4;c.stroke(edge);
-  c.strokeStyle=active?white:ink;c.lineWidth=active?2.6:1.6;
-  glow(ink,active?9:3);c.stroke(edge);glow(ink,0);
-  if(active||p.floor===s){
-    for(const x of [s.l,s.r])dot(x,s.y(x),2.6,white);
+  lip.lineTo(s.r,s.y(s.r));edge.lineTo(s.r,s.y(s.r));
+  for(let x=s.r;x>s.l;x--){
+    const t=(x-s.l)/(s.r-s.l);
+    lip.lineTo(x,s.y(x)+(8+6*view)*Math.sin(Math.PI*t)**.66);
+  }
+  const shade=c.createLinearGradient(s.l,0,s.r,0);
+  shade.addColorStop(0,color+'20');shade.addColorStop(.32,color);
+  shade.addColorStop(.72,color);shade.addColorStop(1,color+'20');
+  c.fillStyle=shade;c.fill(lip);
+  c.save();c.clip(lip);
+  c.strokeStyle='#07132b85';c.lineWidth=5;c.translate(0,4+3*view);c.stroke(edge);
+  c.restore();
+  const silk=c.createLinearGradient(s.l,0,s.r,0);
+  silk.addColorStop(0,ink+'00');silk.addColorStop(.13,ink);
+  silk.addColorStop(.5,active||standing?white:ink);
+  silk.addColorStop(.87,ink);silk.addColorStop(1,ink+'00');
+  c.lineJoin='round';c.strokeStyle=silk;
+  c.lineWidth=active?2.8:standing?2.2:1.6;
+  glow(color,active?7:3);c.stroke(edge);glow(color,0);
+  if(active){
+    // A shallow pool of reflected light stays attached to the contour
+    // even when the side camera compresses it to a few pixels.
+    const reflection=new Path2D(edge);
+    for(let u=s.r;u>s.l;u--){
+      const f=(u-s.l)/(s.r-s.l);
+      reflection.lineTo(u,s.y(u)-22*Math.sin(f*Math.PI));
+    }
+    const centre=mid(s),height=s.y(centre);
+    const halo=c.createRadialGradient(centre,height,0,centre,height,22);
+    halo.addColorStop(0,'#fffff9a8');halo.addColorStop(.45,ink+'55');halo.addColorStop(1,ink+'00');
+    c.fillStyle=halo;c.fill(reflection);
+    // A small glint travels along the real contact edge.
+    const t=still?.5:.5-.39*Math.cos(4*clock);
+    const x=s.l+(s.r-s.l)*t;
+    const light=c.createRadialGradient(x,s.y(x),0,x,s.y(x),9);
+    light.addColorStop(0,white);light.addColorStop(1,'#ffffff00');
+    c.strokeStyle=light;c.lineWidth=3.4;c.stroke(edge);
+    c.fillStyle=light;c.fillRect(x-9,s.y(x)-7,18,10);
   }
 }
 function drawLink(){
@@ -526,6 +589,7 @@ function draw(){
   const next=ledges[checkpoint+1];
   const ink=layers[p.target].ink;
   if(next){
+    const tutorial=!jelly||checkpoint<2;
     const x=mid(next),y=next.y(x);
     const dest=point(x,y,next.z),d=next.z-ledges[checkpoint].z;
     const key=d>0?'W':d<0?'S':'SPACE';
@@ -549,18 +613,24 @@ function draw(){
       }
       c.restore();
     }
-    const side=point(p.x,p.y,p.z);
-    const offset=66*clamp((100-Math.abs(side.x-dest.x))/40,0,1)*clamp((120-Math.abs(side.y-dest.y))/40,0,1);
-    c.save();c.translate(dest.x+offset,Math.max(56,dest.y-18+Math.sin(clock*5)*4));
-    const width=key==='SPACE'?84:42;
-    box(-width/2,-51,width,33,dark);box(-width/2,-51,width,3,color);
-    label(key,-key.length*6,-27,20,color);
-    line(-offset-8,-12,-offset,-4,color,4);line(-offset,-4,8-offset,-12,color,4);c.restore();
-    hint.textContent='落到 '+layers[next.z].name+' · '+key+(x>p.x+28?' + D':x<p.x-28?' + A':'')+'　松开方向键刹车';
+    if(tutorial){
+      const side=point(p.x,p.y,p.z);
+      const offset=66*clamp((100-Math.abs(side.x-dest.x))/40,0,1)*clamp((120-Math.abs(side.y-dest.y))/40,0,1);
+      c.save();c.translate(dest.x+offset,Math.max(56,dest.y-18+Math.sin(clock*5)*4));
+      const width=key==='SPACE'?84:42;
+      box(-width/2,-51,width,33,dark);box(-width/2,-51,width,3,color);
+      label(key,-key.length*6,-27,20,color);
+      line(-offset-8,-12,-offset,-4,color,4);line(-offset,-4,8-offset,-12,color,4);c.restore();
+      hint.textContent='落到 '+layers[next.z].name+' · '+key+(x>p.x+28?' + D':x<p.x-28?' + A':'')+'　松开方向键刹车';
+    }else if(junctions.has(next.id)&&!still){
+      hint.textContent=looking()?'落点已锁定 · 松开 Shift 后继续轮换':'亮边会换层 · 按住 Shift 侧看并锁定，起跳后不再变化';
+    }else{
+      hint.textContent='看亮边所在的印版 · W 往里　S 往外　空格同层';
+    }
   }
   if(jelly&&!won){
     if(!p.floor)hint.textContent=p.shifted?'已换层 · 松开方向键刹车':'空中可再按一次 W / S 换层';
-    else if(complete())hint.textContent='三色收齐 · 水母原色已恢复';
+    else if(complete()&&!junctions.has(checkpoint+1))hint.textContent='三色收齐 · 水母原色已恢复';
     else if(!jumps)hint.textContent='W + D 起跳 · 收集三滴油墨还原照片，或直接冲顶';
   }
   for(const a of trail){

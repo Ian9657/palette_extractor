@@ -30,3 +30,23 @@ test('noise needs a cluster of small disconnected ink islands in the chosen plat
     for(let y=240;y<260;y++)masks.primary.fill(255,y*1280+380,y*1280+400);
     assert.deepEqual(noise(masks), []);
 });
+
+test('jelly junctions have a same-plane path and a reachable depth change', () => {
+    const window = {};
+    vm.runInNewContext(fs.readFileSync(require.resolve('../public/signal/jelly/route.js'), 'utf8'), {window});
+    for (const i of [3, 5]) {
+        const base = window.jellyRoute[i];
+        const alternate = window.jellyAlternates[i];
+        const prev = window.jellyRoute[i-1], next = window.jellyRoute[i+1];
+        assert.equal(alternate[0], prev[0]);
+        assert.equal(alternate[0], next[0]);
+        assert.equal(Math.abs(base[0]-alternate[0]), 1);
+        for (const path of [base, alternate]) {
+            for (const [a,b] of [[prev,path],[path,next]]) {
+                const rise = (a[3]+a[4]-b[3]-b[4])/2;
+                const reach = 286*((785+Math.sqrt(785**2-2*1540*rise))/1540-.17);
+                assert.ok((b[1]+b[2]-a[1]-a[2])/2 < reach);
+            }
+        }
+    }
+});
