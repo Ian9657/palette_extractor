@@ -1,0 +1,48 @@
+*{box-sizing:border-box}
+body{margin:0;color:#152131;background:#f6f5ef;font:600 14px 'IBM Plex Mono',sans-serif;display:grid;grid-template-rows:auto 1fr auto;height:100dvh;min-height:520px}
+header,footer,section,button{display:flex;align-items:center}
+header{padding:16px 4%;gap:12px;font:700 24px 'Chakra Petch';border-bottom:1px solid #15213124}
+header img{width:34px}
+small,b,span,label,.tip{font:600 11px 'IBM Plex Mono',sans-serif;letter-spacing:1px}
+b{margin-left:auto}
+main{position:relative;background:radial-gradient(ellipse at 50% 40%,#fffefa,#e3e3db);overflow:hidden}
+.caption,#mini,.tip{position:absolute;pointer-events:none}
+.caption{left:4%;top:7%}
+h1{font-size:clamp(21px,2.4vw,38px);margin:5px 0}
+#stage{display:block;width:100%;height:100%;position:absolute;cursor:grab;touch-action:none}
+#stage:active{cursor:grabbing}
+.tip{bottom:4%;left:50%;transform:translateX(-50%);white-space:nowrap;color:#565e65}
+#mini{right:4%;bottom:5%;text-align:center}
+#mini canvas{display:block;width:192px;height:132px;background:center/cover;border-radius:8px;margin-bottom:7px}
+footer{padding:22px 4%;justify-content:space-between;gap:20px}
+section{flex-wrap:wrap;gap:5px}
+label{width:100%;margin-bottom:5px;color:#58606a}
+button{gap:8px;padding:10px 15px;border-radius:6px;font:inherit;background:none;color:inherit;border:1px solid #15213135;cursor:pointer}
+button:hover{border-color:currentColor}
+button[aria-pressed=true]{background:#152131;color:white}
+i{display:flex}
+em{width:13px;height:13px;border-radius:50%;margin-left:-2px;box-shadow:0 0 0 1px #ffffff50}
+input{width:100%;accent-color:#152131;margin:0;height:38px;cursor:pointer}
+output{float:right}
+#amount{width:18%}
+@media(max-width:960px){
+footer{padding:12px 3%;gap:10px;flex-wrap:wrap}
+button{padding:9px;font-size:12px}
+#amount{width:120px}
+#mini canvas{width:132px;height:88px}
+}
+@media(max-width:760px){
+body{min-height:670px}
+header{padding:9px 4%}
+.caption{top:4%}
+#mini{bottom:2%}
+#mini canvas{width:104px;height:74px;margin-bottom:2px}
+.tip{left:4%;transform:none;bottom:7%}
+section{width:100%;justify-content:center}
+label{display:none}
+#amount{width:100%;padding:0 8%}
+#amount label{display:block;width:104px;margin:0}
+input{width:55%;height:28px}
+footer{gap:6px}
+}
+.ground{position:absolute;left:50%;transform:translate(-50%,-50%);aspect-ratio:7;background:radial-gradient(ellipse,#10172c55,transparent 68%);pointer-events:none}

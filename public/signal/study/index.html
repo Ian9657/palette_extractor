@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SIGNAL · 角色样品 01</title>
+<link rel="stylesheet" href="../../fonts/fonts.css">
+<link rel="stylesheet" href="study.css">
+<header><img src="../../icon.svg" alt=""> SIGNAL <small> / CHARACTER STUDY</small><b>FIG. 01</b></header>
+<main>
+<div class="caption"><span>01 / PALETTE RUNNER</span><h1>调色板小人</h1></div>
+<canvas id="stage" tabindex="0" aria-label="拖动旋转模型，方向键调整角度"></canvas>
+<div id="mini"><canvas width="192" height="132"></canvas><span>游戏尺寸 · 1×</span></div>
+<div class="tip">↔　拖动旋转 · 双击复位</div>
+</main>
+<footer>
+<section id="inks"><label>油墨来源</label><button>空槽</button><button aria-pressed="true">水母</button><button>霓虹城市</button></section>
+<section id="amount"><label for="fill">填充量 <output>100%</output></label><input id="fill" type="range" min="0" max="100" value="100"></section>
+<section id="views"><label>观察角度</label><button>正面</button><button aria-pressed="true">45°</button><button>侧面</button><button>背面</button></section>
+</footer>
+<script type="module" src="study.js"></script>
+</html>
