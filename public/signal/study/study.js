@@ -79,13 +79,34 @@ function shell(material,z,depth,bevel,open=false){
     }
     return mesh(geo,material,0,0,z);
 }
-shell(dark,-4.8,6,.95);
-shell(cyan,-4.6,1.2,1.12);
-shell(cream,-7,1.2,1.35);
+// The two shells seat at z = -4.45 and .37. Three separate sheets fit
+// inside this gap. Reuse one die, including its three ink apertures.
+const rear=new T.Group(),front=new T.Group();
+body.add(rear,front);
+rear.add(shell(cream,-7,1.2,1.35));
+const die=shell(mat(0xffffff,.31),0,1.13,.21,true);
+const plates=[die,die.clone(),die.clone()];
+plates.forEach((plate,i)=>{
+    if(i)plate.material=die.material.clone();
+    plate.scale.set(1.027,1.027,1);
+    body.add(plate);
+});
+function separate(amount){
+    // Symmetric travel keeps the centre ink registered over the feet.
+    const distance=amount*17.5;
+    front.position.z=2*distance;
+    rear.position.z=-2*distance;
+    plates.forEach((plate,i)=>{
+        plate.position.z=-4.2+i*1.61+(i-1)*distance;
+        plate.position.y=(i-1)*amount*2.6;
+        plate.material.emissiveIntensity=.08+.36*amount;
+    });
+}
 // Bake contact falloff around the five sockets in the icon's XY coordinates.
 const enamel=new T.MeshPhysicalMaterial({color:0xf8f2e4,roughness:.47,
     clearcoat:.36,clearcoatRoughness:.29});
 const face=shell(enamel,1.55,5.3,1.18,true);
+front.add(face);
 const {position,uv}=face.geometry.attributes;
 for(let i=0;i<position.count;i++)uv.setXY(i,position.getX(i)/64+.5,position.getY(i)/64+.5);
 const mask=document.createElement('canvas');
@@ -106,7 +127,7 @@ enamel.bumpMap.needsUpdate=true;
 enamel.bumpScale=.012;
 function turned(profile,material,x,y,z=0){
     const geo=new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),96);
-    const obj=mesh(geo,material,x,y,z);
+    const obj=mesh(geo,material,x,y,z,front);
     obj.rotation.x=Math.PI/2;
     material.side=T.DoubleSide;
     return obj;
@@ -118,17 +139,17 @@ const liquids=wells.map(([x,y])=>{
     const liquid=inkSurface();
     liquid.material.envMap=wetStudio;
     liquid.position.set(x,y,0);
-    body.add(liquid);
+    front.add(liquid);
     return liquid;
 });
 // Only the right socket is alive. The lower black oval is the thumb mark.
-ball(cream,-12,-14,8,5.2,5.2,1.04);
-ball(rubber,-12,-14,8,4.72,4.72,1.28);
-ball(mat(0x101626,.16),-12,-14,8.48,4.35,4.35,1.75);
+ball(cream,-12,-14,8,5.2,5.2,1.04,front);
+ball(rubber,-12,-14,8,4.72,4.72,1.28,front);
+ball(mat(0x101626,.16),-12,-14,8.48,4.35,4.35,1.75,front);
 const eye=new T.Group(), pupil=new T.Group();
 eye.position.set(16,-.4,8);
-body.add(eye);
-ball(cream,16,-.4,8,5.3,5.3,1.04);
+front.add(eye);
+ball(cream,16,-.4,8,5.3,5.3,1.04,front);
 ball(rubber,0,0,.62,4.82,4.82,.96,eye);
 ball(cream,0,0,1,4.15,4.15,.94,eye);
 eye.add(pupil);
@@ -138,10 +159,10 @@ ball(cream,.84,-.83,1,.29,.29,.16,pupil);
 pupil.position.z=1.8;
 const feet=runningShoes(doll,{cream,rubber});
 const tails=[
-    scarfTail(body,[[-18,-7,-6],[-30,-8,-7],[-41,-12,-3],[-49,-10,0]],3.3,red,.75),
-    scarfTail(body,[[-21,-7,-4],[-32,-5,-3],[-44,-4,2],[-54,2,5]],4.05,coral,0)
+    scarfTail(rear,[[-18,-7,-6],[-30,-8,-7],[-41,-12,-3],[-49,-10,0]],3.3,red,.75),
+    scarfTail(rear,[[-21,-7,-4],[-32,-5,-3],[-44,-4,2],[-54,2,5]],4.05,coral,0)
 ];
-ball(red,-25,-7,-4,4.7,5.2,6);
+ball(red,-25,-7,-4,4.7,5.2,6,rear);
 // Reverse-side screen print, oriented for the rear view.
 const decal=document.createElement('canvas');
 decal.width=768;decal.height=512;
@@ -151,10 +172,10 @@ ctx.font='900 138px sans-serif';ctx.fillText('SIGNAL',384,228);
 ctx.font='bold 46px monospace';ctx.fillText('P A L E T T E   /   0 1',384,302);
 for(let i=0;i<56;i++)ctx.fillRect(128+i*9,344,2+(i*7%5),47);
 const tex=new T.CanvasTexture(decal);tex.colorSpace=T.SRGBColorSpace;
-mesh(new T.PlaneGeometry(27,18),new T.MeshBasicMaterial({map:tex,transparent:true}),0,2,-8.37).rotation.y=Math.PI;
+mesh(new T.PlaneGeometry(27,18),new T.MeshBasicMaterial({map:tex,transparent:true}),0,2,-8.37,rear).rotation.y=Math.PI;
 for(const [x,y] of [[-19,7],[19,7],[-8,-19]]){
-    ball(steel,x,y,-8.3,1.45,1.45,.42);
-    mesh(new T.BoxGeometry(1.6,.34,.1),dark,x,y,-8.72).rotation.z=.7;
+    ball(steel,x,y,-8.3,1.45,1.45,.42,rear);
+    mesh(new T.BoxGeometry(1.6,.34,.1),dark,x,y,-8.72,rear).rotation.z=.7;
 }
 
 // Soft feet contact in the studio only. The miniature uses the transparent canvas.
@@ -176,6 +197,9 @@ function fill(){
     mark(inkButtons,level?source:0);
     $('output').textContent=slider.value+'%';
     liquids.forEach((liquid,i)=>{
+        const ink=plates[2-i].material;
+        ink.color.set(sources[source][i]);
+        ink.emissive.copy(ink.color);
         liquid.visible=level>0;
         liquid.position.z=2.43+Math.max(0,level-.34)*7.93;
         liquid.material.color.set(sources[source][i]);
@@ -299,7 +323,6 @@ function render(){
         for(const tail of tails)tail.turn(dx,dy);
     }
     lastYaw=yaw;lastPitch=pitch;
-    doll.rotation.set(pitch,yaw,0,'XYZ');
     // The idle loop also paints ink and camera updates. Avoid redundant GPU
     // passes when a turn, a liquid rebound and a blink happen together.
     if(reduced.matches||!idleFrame)draw();
@@ -310,12 +333,13 @@ function draw(){
     doll.position.x=canvas.clientWidth<760 ? 10*Math.cos(yaw) : 0;
     doll.rotation.set(pitch,yaw,0,'XYZ');
     if(action)dash.apply(action,camera,pitch);
+    separate(action?.[8]??0);
     ground.style.left=(canvas.clientWidth/2+doll.position.x*unit)+'px';
     ground.style.width=unit*(24+Math.abs(Math.cos(yaw))*17)+'px';
     ground.style.top='calc(50% + '+33.7*unit+'px)';
     ground.style.opacity=Math.max(0,1-Math.abs(pitch)*1.4);
     renderer.render(scene,camera);
-    if(action)return dash.trail(sources[source],camera);
+    if(action)return dash.trail(sources[source],camera,action[8]);
     const w=mini.clientWidth,h=mini.clientHeight;
     if(mini.width!==w*2||mini.height!==h*2){mini.width=w*2;mini.height=h*2}
     else preview.clearRect(0,0,mini.width,mini.height);

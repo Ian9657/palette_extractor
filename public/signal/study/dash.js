@@ -46,6 +46,13 @@ export function dashStudy(canvas,doll,body,feet,kick){
         const a=keys[i-1],b=keys[i];
         const u=smooth((elapsed-a[0])/(b[0]-a[0]));
         const pose=a.map((v,j)=>v+(b[j]-v)*u);
+        // Open on the suspended beat, then snap into register on launch.
+        // The return pass is shorter and seen from the reverse side.
+        const ramp=(lo,hi)=>smooth(Math.min(1,Math.max(0,(elapsed-lo)/(hi-lo))));
+        const open=ramp(.55,.92)-ramp(1.26,1.48);
+        const reverse=ramp(2.03,2.23)-ramp(2.42,2.63);
+        pose[8]=open+.74*reverse;
+        pose[4]+=.92*open+.58*reverse;
         if(i!==beat){
             beat=i;
             if([2,4,6,9].includes(i))kick(i===6?-.43:.43);
@@ -68,7 +75,7 @@ export function dashStudy(canvas,doll,body,feet,kick){
     }
     // Retain actual rendered poses, including scarf deformation, at fixed
     // time intervals. A tinted silhouette decays behind the live 3D mesh.
-    function trail(colors,camera){
+    function trail(colors,camera,spread){
         const w=canvas.clientWidth,h=canvas.clientHeight;
         if(echo.width!==w||echo.height!==h){echo.width=w;echo.height=h;count=0}
         ctx.clearRect(0,0,w,h);
@@ -80,7 +87,7 @@ export function dashStudy(canvas,doll,body,feet,kick){
             const image=samples[(count-1-i)%samples.length];
             const age=elapsed-image.time;
             if(age>.66)continue;
-            ctx.globalAlpha=.56*(1-age/.66);
+            ctx.globalAlpha=.56*(1-age/.66)*(1-.85*spread);
             ctx.drawImage(image,0,0);
             ctx.fillStyle=colors[image.ink];
             for(let j=0;j<3;j++){
@@ -88,7 +95,24 @@ export function dashStudy(canvas,doll,body,feet,kick){
                 ctx.fillRect(image.cx-w*.09,y,w*(.09+.18*age),j===0?2:1);
             }
         }
-        if(elapsed-stamp<.068||elapsed>3.04)return;
+        // Echo the icon's four crop marks only as the plates register.
+        const lock=Math.min(Math.abs(elapsed-1.48),Math.abs(elapsed-2.63));
+        if(lock<.135){
+            const phase=lock/.135;
+            const radius=h*doll.scale.x*(32+phase*12)/(2*camera.top);
+            const arm=radius*.24;
+            ctx.globalAlpha=.95*(1-phase);
+            ctx.strokeStyle='#52edff';
+            ctx.lineWidth=2;
+            ctx.beginPath();
+            for(const x of [-1,1])for(const y of [-1,1]){
+                ctx.moveTo(centre+x*(radius-arm),bottom+y*radius);
+                ctx.lineTo(centre+x*radius,bottom+y*radius);
+                ctx.lineTo(centre+x*radius,bottom+y*(radius-arm));
+            }
+            ctx.stroke();
+        }
+        if(spread>.3||elapsed-stamp<.068||elapsed>3.04)return;
         const prev=samples[(count+samples.length-1)%samples.length];
         if(count&&Math.hypot(centre-prev.cx,bottom-prev.cy)<h*.045)return;
         stamp=elapsed;
