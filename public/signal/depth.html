@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SIGNAL / 入景 · Neon City</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<style>
+body{margin:0;overflow:hidden;background:#080c22;color:white;font:14px 'IBM Plex Mono',monospace}
+canvas{display:block;width:100vw;height:100dvh}
+nav{position:fixed;right:2vw;bottom:2vh;display:flex;background:#070920aa}
+button{background:none;border:0;color:#dce6ff;font:inherit;cursor:pointer;padding:9px}
+button:hover{color:#ffed50}
+#hint{position:fixed;left:2vw;bottom:2vh;background:#070920cc;padding:9px;color:#fff58d}
+@media(max-width:670px){#hint{bottom:60px;font-size:12px}}
+</style>
+<canvas aria-label="入景，在照片的三层招牌之间穿梭。按住 Shift 侧看，F 全屏"></canvas>
+<aside id="hint"></aside>
+<nav><button id="sound">M 声音开</button><button id="full">F 全屏 ⛶</button></nav>
+<script src="depth.js"></script>
+</html>

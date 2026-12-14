@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SIGNAL / 错版 · Neon City</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#070911;color:#f1f5fc;min-height:100svh;display:grid;place-items:center;font:14px 'IBM Plex Mono',monospace}
+main{width:min(96vw,1440px,calc((100svh - 126px)*1.77778));min-width:min(94vw,640px)}
+header,footer,aside{display:flex;align-items:center;gap:18px}header{height:62px;letter-spacing:2px;font-size:12px;color:#8794b4}
+strong{font:italic 700 32px 'Chakra Petch';color:white;letter-spacing:1px;text-shadow:-2px 0 #ea4469,2px 0 #31cfe0}
+b{color:#fff257}button{margin-left:auto;background:none;color:#b8c7da;border:0;cursor:pointer;font:inherit}button:hover{color:white}
+canvas{display:block;width:100%;touch-action:none;outline:1px solid #343850}
+footer{min-height:62px;font-size:13px;flex-wrap:wrap;color:#acb4c9;gap:8px 21px}
+kbd{font:600 12px 'IBM Plex Mono';padding:3px 7px;color:#edf4ff;background:#171c2c;border:1px solid #394057;border-radius:3px;margin-right:4px}
+aside{margin-left:auto;color:#ffed61;font-weight:bold}
+@media(max-width:850px){header{gap:10px}footer{padding:10px 0}aside{margin:0}header span{display:none}}
+</style>
+<main>
+<header><strong>SIGNAL</strong><b> // 01</b> NEON CITY <span>·　错版</span><button id="sound">◖ AUDIO ON</button><button id="full" style="margin:0">⛶</button></header>
+<canvas width="1280" height="720" aria-label="错版，移动两块霓虹招牌，跳到右侧出口"></canvas>
+<footer><span><kbd>A</kbd><kbd>D</kbd> 移动</span><span><kbd>SPACE</kbd> 跳跃</span><span><kbd>SHIFT</kbd> 按住展开</span><span><kbd>1</kbd><kbd>2</kbd> 选版</span><span><kbd>R</kbd> 重来</span><aside id="hint">按住 Shift，拖动黄、青招牌搭桥 →</aside></footer>
+</main>
+<script src="game.js"></script>
+</html>
