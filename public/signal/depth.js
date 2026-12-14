@@ -159,10 +159,11 @@ function advanceLink(dt){
 }
 function touchNoise(){
   for(const n of hazards){
-    if(n.spent||Math.abs(p.z-n.z)>.25||Math.hypot(p.x-n.x,p.y-26-n.y)>22)continue;
-    n.spent=true;
+    if(n.spent||!onPlane(n)||Math.hypot(p.x-n.x,p.y-27-n.y)>22)continue;
+    n.spent=true;n.hit=clock;
     knock=.105;
-    p.vx=p.x<n.x?-164:164;
+    // A glancing touch should deflect away, including a dead-centre hit.
+    p.vx=164*(Math.sign(p.x-n.x)||-p.facing);
     spark(n.x,n.y,n.z,red,22);
     tone(320,60,.16);
   }
@@ -276,7 +277,9 @@ function update(real){
   if(won)return;
   const dir=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
   knock=Math.max(0,knock-dt);
-  if(!knock)p.vx+=clamp(dir*286-p.vx,-dt*3400,dt*3400);
+  // Give the impact a short impulse, then ease steering back in.
+  const steering=3400*dt*clamp(1-knock/.065,0,1);
+  p.vx+=clamp(dir*286-p.vx,-steering,steering);
   if(dir)p.facing=dir;
   if(!knock&&!dir&&!p.floor&&p.vy>0){
     const pad=ledges.find(s=>s.z===p.target&&Math.abs(mid(s)-p.x)<24&&s.y(p.x)>p.y);
@@ -295,8 +298,8 @@ function update(real){
   p.coyote-=dt;p.vy+=1540*dt;p.y+=p.vy*dt;
   if(jelly)touchNoise();
   for(const d of drops){
-    if(d.taken||Math.abs(p.z-d.z)>.22||Math.hypot(p.x-d.x,p.y-29-d.y)>33)continue;
-    d.taken=true;
+    if(d.taken||!onPlane(d)||Math.hypot(p.x-d.x,p.y-27-d.y)>36)continue;
+    d.taken=true;d.hit=clock;
     spark(d.x,d.y,d.z,colors[2-d.z],24);
     tone(530,complete()?1860:960,.32);
   }
@@ -318,14 +321,19 @@ function update(real){
 // Orthographic side view with continuous camera travel in X and Z.
 function openness(){return view+(1-view)*turn*.32}
 function matrix(z){
-  // Pivot around the runner's feet. Zoom and shear only the offsets from
-  // that point, so holding Shift cannot sweep the runner across the screen.
+  // Blend from foot tracking into a fixed overview of the jellyfish route.
+  // Its three planes share the same origin even at the lowest landing.
   const t=openness(),side=view*view*(3-2*view);
   const sx=1.32-.44*t-.50*side,sy=1.13-.34*t-.10*side;
   const shear=-.10*t+.245*side;
-  const focusX=640+1.32*(p.x-640-cam)+16*(p.z-camZ);
+  let focusX=640+1.32*(p.x-640-cam)+16*(p.z-camZ);
   const align=jelly?(1-t)**2:0;
-  const focusY=1.13*p.y-24+lift+16*camZ-32*(p.z-camZ)+(jelly?clamp((240-p.y)*.25,0,35):0);
+  let focusY=1.13*p.y-24+lift+16*camZ-32*(p.z-camZ)+(jelly?clamp((240-p.y)*.25,0,35):0);
+  if(jelly){
+    focusX+=side*(640+.38*(p.x-490)+242*(p.z-1)-focusX);
+    const overview=342+.69*(p.y-dy-310)+.145*(p.x-490)-70*(p.z-1);
+    focusY+=side*(clamp(overview,135,485)-focusY);
+  }
   // Reserve room below the lowest landing when looking back toward the street.
   const depth=32+116*t-78*side-29*align;
   const spacing=Math.min(depth,Math.max(26,(672-focusY)/Math.max(1,p.z)));
@@ -466,14 +474,36 @@ function drawLink(){
   }
   c.restore();
 }
+// The numeral and the contact test use exactly the same depth band.
+function onPlane(item){return Math.abs(p.z-item.z)<.24}
+function layerTag(item,side){
+  const hot=onPlane(item),ink=layers[item.z].ink;
+  const x=side>0?19:-47;
+  c.save();
+  c.globalAlpha=hot?1:.75;
+  box(x,-10,28,20,hot?ink:dark);
+  label('0'+(item.z+1),x+4,6,16,hot?dark:ink);
+  c.restore();
+}
+function drawImpact(item,col){
+  const t=(clock-item.hit)/.28;
+  if(still||!(t>=0&&t<1))return;
+  const v=point(item.x,item.y,item.z);
+  c.save();c.globalAlpha=1-t;
+  c.strokeStyle=col;c.lineWidth=3*(1-t);
+  c.beginPath();c.arc(v.x,v.y,12+25*t,0,2*Math.PI);c.stroke();
+  c.restore();
+}
 function drawNoise(){
   for(const n of hazards){
-    if(n.spent)continue;
-    const v=point(n.x,n.y,n.z),near=Math.abs(n.z-p.z)<.25||p.target===n.z;
+    if(n.spent){drawImpact(n,red);continue;}
+    const v=point(n.x,n.y,n.z),near=onPlane(n);
     c.save();c.translate(v.x,v.y);
-    c.globalAlpha=near?1:.48;
+    layerTag(n,1);
+    c.globalAlpha=near?1:.58;
+    if(near)glow(red,10);
     const beat=still?0:Math.sin(clock*6);
-    dot(0,0,12,dark);
+    dot(0,0,12,dark);glow(red,0);
     for(const [x,y,r] of n.dots){
       const scale=1+.13*beat;
       box(x*scale-r/2,y*scale-r/2,r,r,red);
@@ -529,12 +559,24 @@ function paletteRunner(){
   c.restore();
 }
 function drawDrops(){
-  for(const d of drops)if(!d.taken){
-    const pos=point(d.x,d.y,d.z),col=colors[2-d.z];
-    c.save();c.translate(pos.x,pos.y+Math.sin(clock*3+d.z)*4);
-    c.globalAlpha=Math.abs(p.z-d.z)<.3?1:.84;
-    glow(col,15);dot(0,0,16,dark);glow(col,0);
-    c.strokeStyle=col;c.lineWidth=2;c.stroke();
+  for(const d of drops){
+    const col=colors[2-d.z],hot=onPlane(d);
+    const age=(clock-d.hit)/.15;
+    if(d.taken){
+      drawImpact(d,col);
+      if(still||age>=1)continue;
+    }
+    const pos=point(d.x,d.y,d.z),foot=point(p.x,p.y,p.z);
+    const distance=Math.hypot(p.x-d.x,p.y-27-d.y);
+    const pull=still?0:d.taken?.28+.72*age:hot?.28*clamp((56-distance)/20,0,1):0;
+    const bob=still?0:Math.sin(clock*3+d.z)*2;
+    c.save();
+    c.translate(pos.x+(foot.x-pos.x)*pull,pos.y+(foot.y-28-pos.y)*pull+bob);
+    if(d.taken)c.scale(1-age,1-age);
+    else layerTag(d,-1);
+    c.globalAlpha=hot||d.taken?1:.61;
+    glow(col,hot?18:4);dot(0,0,16,dark);glow(col,0);
+    c.strokeStyle=hot?layers[d.z].ink:col;c.lineWidth=hot?2.6:1.5;c.stroke();
     c.beginPath();c.moveTo(0,-11);c.bezierCurveTo(0,-9,8,-2,8,2);
     c.bezierCurveTo(8,12,-8,12,-8,2);c.quadraticCurveTo(-8,-1,0,-11);
     c.fillStyle=col;c.fill();dot(-3,1,2,white);
@@ -561,21 +603,22 @@ function depthGuide(foot){
   line(marks[0].x,marks[0].y,marks[2].x,marks[2].y,white,2);
   c.setLineDash([]);
   marks.forEach(({x,y},i)=>{
-    const {name,ink}=layers[i],here=p.floor?.z===i;
+    const {name,ink}=layers[i],here=jelly?onPlane({z:i}):p.floor?.z===i;
     const width=here?142:98;
     const bx=clamp(x-width/2,left+14,right-width-14);
-    const target=ledges[checkpoint+1];
-    const landing=target&&point(mid(target),target.y(mid(target)),target.z);
-    let above=foot.y>465;
-    if(jelly&&landing&&Math.abs(x-landing.x)<115){
-      above=landing.y>y+30;
-    }
-    const by=clamp(above?y-126:y+38,topEdge+90,bottom-105);
+    const above=!jelly&&foot.y>465;
+    const by=jelly?530:clamp(above?y-126:y+38,topEdge+90,bottom-105);
+    c.save();
+    if(jelly)c.globalAlpha*=clamp((view-.65)/.35,0,1);
+    c.save();
+    if(jelly){c.globalAlpha*=.45;c.setLineDash([3,6])}
     line(x,y,x,above?by+34:by,ink,2);
+    c.restore();
     if(!here)cross(x,y,ink);
     box(bx,by,width,34,here?ink:dark);
     box(bx,by,width,3,ink);
     label('0'+(i+1)+' '+name+(here?' ·你':''),bx+10,by+24,18,here?dark:ink);
+    c.restore();
   });
   glow(white,10);c.strokeStyle=white;c.lineWidth=3;c.beginPath();
   c.ellipse(foot.x,foot.y,24,7,0,0,Math.PI*2);c.stroke();c.restore();
@@ -583,7 +626,7 @@ function depthGuide(foot){
 function draw(){
   c.setTransform(unit,0,0,unit,-left*unit,-topEdge*unit);
   city();
-  if(jelly){drawLink();drawNoise();drawDrops()}
+  if(jelly)drawLink();
   const foot=point(p.x,p.y,p.z);
   depthGuide(foot);
   const next=ledges[checkpoint+1];
@@ -616,7 +659,7 @@ function draw(){
     if(tutorial){
       const side=point(p.x,p.y,p.z);
       const offset=66*clamp((100-Math.abs(side.x-dest.x))/40,0,1)*clamp((120-Math.abs(side.y-dest.y))/40,0,1);
-      c.save();c.translate(dest.x+offset,Math.max(56,dest.y-18+Math.sin(clock*5)*4));
+      c.save();if(jelly)c.globalAlpha=1-view;c.translate(dest.x+offset,Math.max(56,dest.y-18+Math.sin(clock*5)*4));
       const width=key==='SPACE'?84:42;
       box(-width/2,-51,width,33,dark);box(-width/2,-51,width,3,color);
       label(key,-key.length*6,-27,20,color);
@@ -633,6 +676,7 @@ function draw(){
     else if(complete()&&!junctions.has(checkpoint+1))hint.textContent='三色收齐 · 水母原色已恢复';
     else if(!jumps)hint.textContent='W + D 起跳 · 收集三滴油墨还原照片，或直接冲顶';
   }
+  if(jelly){drawNoise();drawDrops()}
   for(const a of trail){
     const t=point(a.x,a.y,a.z);
     c.save();
@@ -668,14 +712,17 @@ function draw(){
   label('A D  移动    W  往里跳    S  往外跳    SPACE  同层跳    SHIFT  侧视    R  重来',0,59,16);
   c.restore();
   c.save();c.translate(right-232,topEdge+26);
-  label((p.floor?layers[p.floor.z].name:'空中')+'    '+(checkpoint+1)+' / '+ledges.length,0,20,20,white);
+  const layer=layers.findIndex((_,z)=>onPlane({z}));
+  const location=jelly&&layer!==-1?'0'+(layer+1)+' '+layers[layer].name:p.floor?layers[p.floor.z].name:'空中';
+  label(location+'    '+(checkpoint+1)+' / '+ledges.length,0,20,20,white);
   for(let i=0;i<ledges.length;i++)box(i*24,31,19,4,i<=checkpoint?layers[ledges[i].z].ink:'#475177');
   if(jelly){
-    box(-8,44,201,34,'#07122ad9');
-    label('INK  '+drops.filter(d=>d.taken).length+'/3',0,68,18);
+    c.translate(-224,0);
+    box(-8,0,201,34,'#07122ad9');
+    label('INK  '+drops.filter(d=>d.taken).length+'/3',0,24,18);
     drops.forEach((d,i)=>{
       const x=107+i*32,col=colors[2-d.z];
-      dot(x,61,10,col);if(!d.taken)dot(x,61,7,dark);
+      dot(x,17,10,col);if(!d.taken)dot(x,17,7,dark);
     });
   }
   c.restore();

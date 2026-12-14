@@ -120,7 +120,7 @@ function flecks(mask){
 // Two hand-picked approach corridors for the jellyfish trial. Retain the
 // actual dots around the nearest island. No ink means no hazard.
 function noise(masks){
-    return [['primary',2,388,248],['text',0,650,136]].flatMap(([name,z,x,y])=>{
+    return [['primary',2,388,248],['text',0,684,163]].flatMap(([name,z,x,y])=>{
         const dots=flecks(masks[name]);
         const distance=([u,v])=>Math.hypot(u-x,v-y);
         const group=dots.filter(p=>distance(p)<=15).sort((a,b)=>distance(a)-distance(b));
