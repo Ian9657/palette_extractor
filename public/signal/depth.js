@@ -66,19 +66,47 @@ const textures={};
 for(const name of ['bg','k',...(jelly?['secondary']:[]),...layers.flatMap(l=>l.files)]){
   const img=new Image();img.src=(jelly?'jelly/':'')+name+'.png';textures[name]=img;
 }
+// One optional ink per depth. The detours follow the generated platforms.
+const drops=jelly?[2,4,5].map((id,i)=>{
+  const s=ledges[id], z=[2,1,0][i];
+  return {x:(s.l+s.r)/2+[-45,-56,48][i],y:s.y((s.l+s.r)/2)-[64,132,131][i],z,taken:false};
+}):[];
+const photo=new Image();
+if(jelly)photo.src='../samples/jellyfish.jpg';
+const complete=()=>jelly&&drops.every(d=>d.taken);
+let reveal=0, jumps=0, burst=[],buffer=null;
+function spark(x,y,z,col,n){
+  for(let i=0;i<n;i++){
+    const a=i*2.4, speed=55+(i*37)%135;
+    burst.push({x,y,z,col,vx:Math.cos(a)*speed,vy:-Math.abs(Math.sin(a)*speed),life:.32});
+  }
+}
 const keys=new Set();
 let p,checkpoint,won,clock=0,view=0,cam=-335,camZ=0,lift=0,turn=0,viewSpeed=0,flash=0,trail=[],falls=0;
 const mid=s=>(s.l+s.r)/2;
 function spawn(id){
-  checkpoint=id;
+  checkpoint=id;buffer=null;burst=[];flash=0;
   const floor=ledges[id],x=mid(floor);
   p={x,y:floor.y(x),z:floor.z,from:floor.z,target:floor.z,vx:0,vy:0,
-    facing:1,floor,phase:1,coyote:.1};
+    facing:1,floor,phase:1,coyote:.1,shifted:false,flight:0};
   trail=[];won=false;
 }
 spawn(0);
 function leap(d){
-  if(won||(!p.floor&&p.coyote<=0)||p.target+d<0||p.target+d>2)return;
+  if(won||p.target+d<0||p.target+d>2)return;
+  if(!p.floor&&p.coyote<=0){
+    if(!jelly)return;
+    // A late input belongs to the next jump, not to a last-frame layer switch.
+    const imminent=p.vy>0&&ledges.some(s=>s.z===p.target&&p.x>=s.l-9&&p.x<=s.r+9&&
+      s.y(p.x)>=p.y&&s.y(p.x)-p.y<p.vy*.11+9);
+    if(imminent){buffer={d,until:clock+.125};return}
+    if(!d||p.shifted||p.flight<.12)return;
+    p.from=p.z;p.target+=d;p.phase=0;p.shifted=true;
+    spark(p.x,p.y-22,p.z,layers[p.target].ink,15);
+    tone(870,290,.16);
+    return;
+  }
+  buffer=null;jumps++;p.flight=0;p.shifted=false;
   p.from=p.z;p.target+=d;p.phase=0;p.vy=-785;p.floor=null;p.coyote=0;
   tone(d?200:320,d>0?920:d<0?100:620,.26);
 }
@@ -93,10 +121,12 @@ onkeydown=e=>{
   if(['KeyW','ArrowUp'].includes(e.code))leap(1);
   if(['KeyS','ArrowDown'].includes(e.code))leap(-1);
   if(e.code==='Space')leap(0);
-  if(e.code==='KeyR'){spawn(0);falls=0}
+  if(e.code==='KeyR'){
+    spawn(0);falls=jumps=reveal=0;drops.forEach(d=>d.taken=false);
+  }
 };
 onkeyup=e=>keys.delete(e.code);
-onblur=()=>keys.clear();
+onblur=()=>{keys.clear();buffer=null};
 function update(real){
   const dt=real*(looking()?.23:1);
   // A damped camera keeps its velocity when Shift is released mid-flight.
@@ -109,6 +139,14 @@ function update(real){
   const crossing=p.from!==p.target&&!p.floor?Math.sin(Math.PI*p.phase):0;
   turn+=(crossing-turn)*(1-Math.exp(-real*(crossing?6:8)));
   lift+=(clamp(146-p.y,0,160)-lift)*(1-Math.exp(-real*9));
+  if(jelly){
+    if(complete())reveal=Math.min(1,reveal+dt*1.6);
+    for(const a of burst){a.x+=dt*a.vx;a.y+=dt*a.vy;a.vy+=510*dt;a.life-=dt}
+    burst=burst.filter(a=>a.life>0);
+    if(buffer&&clock>buffer.until)buffer=null;
+    if(buffer&&p.floor)leap(buffer.d);
+    if(!p.floor)p.flight+=dt;
+  }
   if(won)return;
   const dir=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
   p.vx+=clamp(dir*286-p.vx,-dt*3400,dt*3400);
@@ -119,7 +157,7 @@ function update(real){
   }
   const oldX=p.x,oldY=p.y;
   p.x=clamp(p.x+p.vx*dt,0,1280);
-  p.phase=Math.min(1,p.phase+dt/.52);
+  p.phase=Math.min(1,p.phase+dt/(p.shifted?.19:.52));
   p.z=p.from+(p.target-p.from)*p.phase**2*(3-2*p.phase);
   // The red vertical strip of the centre tower blocks the middle lane.
   if(!jelly&&p.target===1&&p.y>300&&p.y<540&&Math.abs(p.x-802)<16){
@@ -128,10 +166,20 @@ function update(real){
   if(p.floor&&(p.x<p.floor.l-7||p.x>p.floor.r+7))p.floor=null;
   if(p.floor){p.y=p.floor.y(p.x);return}
   p.coyote-=dt;p.vy+=1540*dt;p.y+=p.vy*dt;
+  for(const d of drops){
+    if(d.taken||Math.abs(p.z-d.z)>.22||Math.hypot(p.x-d.x,p.y-29-d.y)>33)continue;
+    d.taken=true;
+    spark(d.x,d.y,d.z,layers[d.z].ink,24);
+    tone(530,complete()?1860:960,.32);
+  }
   for(const s of ledges){
     if(s.z!==p.target||p.phase<1||p.x<s.l-9||p.x>s.r+9)continue;
     if(oldY>s.y(oldX)+1||p.y<s.y(p.x)||p.vy<0)continue;
-    p.floor=s;p.y=s.y(p.x);p.vy=0;p.coyote=.1;
+    if(jelly){
+      p.x=clamp(p.x,s.l,s.r);
+      spark(p.x,s.y(p.x),s.z,layers[s.z].ink,10);
+    }
+    p.floor=s;p.y=s.y(p.x);p.vy=0;p.coyote=jelly?.13:.1;
     checkpoint=s.id;flash=.6;won=s.id===ledges.length-1;
     tone(160,won?1400:280+s.id*48,won?.7:.13);
     break;
@@ -205,6 +253,11 @@ function city(){
     if(!jelly)drawRims(z,distance,ink);
     c.restore();
   }
+  if(reveal&&photo.naturalWidth){
+    // Same framing as signal-plates.js. Keep the inks legible in side view.
+    c.save();world(p.z);c.globalAlpha=reveal*(1-view)*.84;
+    c.drawImage(photo,0,-83,1280,960);c.restore();
+  }
   // A closer ink may cover a far rim. Keep its collision line visible.
   if(jelly)for(let z=2;z>=0;z--){
     c.save();world(z);
@@ -217,12 +270,69 @@ function drawRims(z,distance,ink){
       const active=s.id===checkpoint+1;
       c.globalAlpha=active?1:1-.36*clamp(distance,0,1);
       const col=(!jelly&&!s.id)||(jelly&&active)?white:ink;
+      if(jelly){
+        c.save();c.translate(s.l,s.y(s.l));
+        const dy=s.y(s.r)-s.y(s.l),w=Math.hypot(s.r-s.l,dy);
+        c.rotate(Math.atan2(dy,s.r-s.l));
+        box(-2,-3,w+4,16,dark);
+        box(0,3,w,8,ink+'4a');
+        for(let x=5;x<w-4;x+=9)line(x,10,x+3,6,ink,1.5);
+        glow(ink,active?18:6);box(0,-2,w,5,col);glow(ink,0);
+        for(const x of [0,w])box(x-2,-5,4,12,col);
+        if(s===p.floor)box(0,10,w,2,white);
+        c.restore();continue;
+      }
       line(s.l,s.y(s.l),s.r,s.y(s.r),dark,10);
       glow(ink,active?16:5);line(s.l,s.y(s.l),s.r,s.y(s.r),col,5);glow(col,0);
       for(const x of [s.l,s.r])box(x-2,s.y(x)-5,4,10,col);
     }
 }
+// Palette silhouette and paint wells from the site's icon.svg.
+const paletteShape=new Path2D('M31 5C47 5 60 15 60 29C60 39 53 44 46 42C41 40.5 37.5 43.5 39 49C40.5 55 36.5 59 29 58.5C15 57.5 4 46 4 31C4 16 15.5 5 31 5Z');
+function dot(x,y,r,color){
+  c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();
+}
+function paletteRunner(){
+  const step=p.floor?Math.sin(clock*23)*Math.abs(p.vx)/286:1;
+  const squash=p.floor?flash*.35:0;
+  c.save();c.translate(p.x,p.y);c.scale(p.facing*(1+squash*.65),1-squash);
+  for(const side of [-1,1]){
+    const x=side*(7+step*6),y=-4-Math.max(0,side*step)*6;
+    line(side*6,-18,x,y,dark,7);box(x-4,y-2,11,5,side===1?white:cyan);
+  }
+  c.translate(0,-33-Math.abs(step)*2+(p.floor?Math.sin(clock*4):0));
+  c.rotate(clamp(p.vy/3600,-.2,.2)+Math.abs(p.vx)*.00035);
+  line(-12,5,-33,2+Math.sin(clock*10)*4,red,6);
+  line(-33,2+Math.sin(clock*10)*4,-46,-4+Math.cos(clock*10)*5,red,3);
+  c.scale(.79,.79);c.translate(-32,-32);
+  c.lineWidth=5;c.strokeStyle=dark;c.stroke(paletteShape);
+  c.fillStyle=cyan;c.fill(paletteShape);c.translate(-3,-3);
+  c.fillStyle='#F5F0E8';c.fill(paletteShape);
+  for(const [x,y,col] of [[17,25,'#ff4655'],[30,15,'#f0ef00'],[45,18,'#00e5ff']]){
+    dot(x,y,7,dark);dot(x,y,5,col);
+  }
+  dot(20,46,5,dark);dot(48,31,5,dark);dot(50,30,1.8,white);
+  c.restore();
+}
+function drawDrops(){
+  for(const d of drops)if(!d.taken){
+    const pos=point(d.x,d.y,d.z),col=layers[d.z].ink;
+    c.save();c.translate(pos.x,pos.y+Math.sin(clock*3+d.z)*4);
+    c.globalAlpha=Math.abs(p.z-d.z)<.3?1:.84;
+    glow(col,15);dot(0,0,16,dark);glow(col,0);
+    c.strokeStyle=col;c.lineWidth=2;c.stroke();
+    c.beginPath();c.moveTo(0,-11);c.bezierCurveTo(0,-9,8,-2,8,2);
+    c.bezierCurveTo(8,12,-8,12,-8,2);c.quadraticCurveTo(-8,-1,0,-11);
+    c.fillStyle=col;c.fill();dot(-3,1,2,white);
+    c.restore();
+  }
+  for(const a of burst){
+    const v=point(a.x,a.y,a.z);
+    box(v.x,v.y,a.life*17,3,a.col);
+  }
+}
 function runner(){
+  if(jelly)return paletteRunner();
   c.save();c.translate(Math.round(p.x),Math.round(p.y));c.scale(p.facing,1);
   const step=p.floor?Math.sin(clock*22)*Math.abs(p.vx)/286:1;
   c.translate(0,Math.abs(step)*-2);
@@ -267,6 +377,7 @@ function depthGuide(foot){
 function draw(){
   c.setTransform(unit,0,0,unit,-left*unit,-topEdge*unit);
   city();
+  if(jelly)drawDrops();
   const foot=point(p.x,p.y,p.z);
   depthGuide(foot);
   const next=ledges[checkpoint+1];
@@ -304,6 +415,11 @@ function draw(){
     line(-offset-8,-12,-offset,-4,color,4);line(-offset,-4,8-offset,-12,color,4);c.restore();
     hint.textContent='落到 '+layers[next.z].name+' · '+key+(x>p.x+28?' + D':x<p.x-28?' + A':'')+'　松开方向键刹车';
   }
+  if(jelly&&!won){
+    if(!p.floor)hint.textContent=p.shifted?'已换层 · 松开方向键刹车':'空中可再按一次 W / S 换层';
+    else if(complete())hint.textContent='三色收齐 · 水母原色已恢复';
+    else if(!jumps)hint.textContent='W + D 起跳 · 收集三滴油墨还原照片，或直接冲顶';
+  }
   for(const [j,a] of trail.entries()){
     const t=point(a.x,a.y,a.z);
     c.globalAlpha=j/12;box(t.x-4,t.y-37,8,22,ink);
@@ -330,17 +446,25 @@ function draw(){
   c.save();c.translate(left+26,topEdge+24);
   label('SIGNAL',0,28,32,white,true);
   label(jelly?'02  /  水母':'02  /  入景',126,26,18,ink);
-  c.globalAlpha=1-.8*view;
+  c.globalAlpha=jelly&&jumps?0:1-.8*view;
   label('A D  移动    W  往里跳    S  往外跳    SPACE  同层跳    SHIFT  侧视    R  重来',0,59,16);
   c.restore();
   c.save();c.translate(right-232,topEdge+26);
   label((p.floor?layers[p.floor.z].name:'空中')+'    '+(checkpoint+1)+' / '+ledges.length,0,20,20,white);
   for(let i=0;i<ledges.length;i++)box(i*24,31,19,4,i<=checkpoint?layers[ledges[i].z].ink:'#475177');
+  if(jelly){
+    box(-8,44,201,34,'#07122ad9');
+    label('INK  '+drops.filter(d=>d.taken).length+'/3',0,68,18);
+    drops.forEach((d,i)=>{
+      const x=107+i*32,col=layers[d.z].ink;
+      dot(x,61,10,col);if(!d.taken)dot(x,61,7,dark);
+    });
+  }
   c.restore();
   if(won){
     box(left,topEdge,right-left,bottom-topEdge,'#04061ca8');box(366,280,548,150,dark);
-    label(jelly?'SURFACE REACHED':'BACK TO THE LIGHT',416,352,48,yellow,true);
-    label((jelly?'穿过水母印版':'穿过三层街景')+'   /   坠落 '+falls+' 次   /   R 重新出发',426,395,19);
+    label(jelly?(complete()?'TRUE COLOURS':'SURFACE REACHED'):'BACK TO THE LIGHT',416,352,48,yellow,true);
+    label((jelly?jumps+' 跳 · '+drops.filter(d=>d.taken).length+'/3 色':'穿过三层街景')+'   /   坠落 '+falls+' 次   /   R 重新出发',426,395,19);
     hint.textContent=jelly?'已抵达水母伞盖':'已抵达黄色招牌';
   }
 }
