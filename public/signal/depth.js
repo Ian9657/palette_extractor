@@ -45,21 +45,26 @@ function line(x,y,u,v,color,width=1){
 function glow(color,r){c.shadowBlur=r;c.shadowColor=color}
 function cross(x,y,col){line(x-8,y,x+8,y,col,2);line(x,y-8,x,y+8,col,2)}
 const red='#ff586d';
-const layers=[
+const jelly=Boolean(window.jellyRoute);
+const layers=jelly?[
+  {name:'近景',ink:'#ffe270',files:['text']},
+  {name:'中景',ink:'#ff8553',files:['accent']},
+  {name:'远景',ink:'#62efff',files:['primary']}
+]:[
   {name:'近景',ink:yellow,files:['text','secondary']},
   {name:'中景',ink:red,files:['primary']},
   {name:'远景',ink:cyan,files:['accent']}
 ];
 // Coordinates traced on the original 1280 × 720 separations.
 // The rim bridges small gaps between letters on a single sign.
-const ledges=[
+const ledges=(window.jellyRoute || [
   [0,242,338,201,282],[1,466,523,392,394],[2,639,704,420,415],
   [2,824,856,533,533],[1,917,1008,530,488],[0,1042,1093,374,354],
   [1,1036,1135,276,211],[0,1141,1253,129,103]
-].map(([z,l,r,a,b],id)=>({z,l,r,id,y:x=>a+(b-a)*clamp((x-l)/(r-l),0,1)}));
+]).map(([z,l,r,a,b],id)=>({z,l,r,id,y:x=>a+(b-a)*clamp((x-l)/(r-l),0,1)}));
 const textures={};
-for(const name of ['bg','k',...layers.flatMap(l=>l.files)]){
-  const img=new Image();img.src=name+'.png';textures[name]=img;
+for(const name of ['bg','k',...(jelly?['secondary']:[]),...layers.flatMap(l=>l.files)]){
+  const img=new Image();img.src=(jelly?'jelly/':'')+name+'.png';textures[name]=img;
 }
 const keys=new Set();
 let p,checkpoint,won,clock=0,view=0,cam=-335,camZ=0,lift=0,turn=0,viewSpeed=0,flash=0,trail=[],falls=0;
@@ -117,7 +122,7 @@ function update(real){
   p.phase=Math.min(1,p.phase+dt/.52);
   p.z=p.from+(p.target-p.from)*p.phase**2*(3-2*p.phase);
   // The red vertical strip of the centre tower blocks the middle lane.
-  if(p.target===1&&p.y>300&&p.y<540&&Math.abs(p.x-802)<16){
+  if(!jelly&&p.target===1&&p.y>300&&p.y<540&&Math.abs(p.x-802)<16){
     p.x=oldX<802?786:818;p.vx=0;
   }
   if(p.floor&&(p.x<p.floor.l-7||p.x>p.floor.r+7))p.floor=null;
@@ -142,13 +147,14 @@ function matrix(z){
   const sx=1.32-.44*t-.50*side,sy=1.13-.34*t-.10*side;
   const shear=-.10*t+.245*side;
   const focusX=640+1.32*(p.x-640-cam)+16*(p.z-camZ);
-  const focusY=1.13*p.y-24+lift+16*camZ-32*(p.z-camZ);
+  const align=jelly?(1-t)**2:0;
+  const focusY=1.13*p.y-24+lift+16*camZ-32*(p.z-camZ)+(jelly?clamp((240-p.y)*.25,0,35):0);
   // Reserve room below the lowest landing when looking back toward the street.
-  const depth=32+116*t-78*side;
+  const depth=32+116*t-78*side-29*align;
   const spacing=Math.min(depth,Math.max(26,(672-focusY)/Math.max(1,p.z)));
   const d=z-p.z;
   return new DOMMatrix([sx,shear,0,sy,
-    focusX-sx*p.x+d*(16+34*t+192*side),
+    focusX-sx*p.x+d*(16+34*t+192*side-14*align),
     focusY-sy*p.y-shear*p.x-d*spacing]);
 }
 function world(z){
@@ -158,15 +164,24 @@ function world(z){
 function point(x,y,z){return new DOMPoint(x,y).matrixTransform(matrix(z))}
 function city(){
   const sky=c.createLinearGradient(0,0,0,720);
-  sky.addColorStop(0,'#080c22');sky.addColorStop(.52,'#352160');sky.addColorStop(1,'#080a20');
+  sky.addColorStop(0,jelly?'#031636':'#080c22');
+  sky.addColorStop(.52,jelly?'#073c79':'#352160');
+  sky.addColorStop(1,jelly?'#031126':'#080a20');
   box(left,topEdge,right-left,bottom-topEdge,sky);
   c.save();world(2.45);
-  c.globalAlpha=.09;c.drawImage(textures.bg,0,0);c.globalAlpha=.83;c.drawImage(textures.k,0,0);
+  if(jelly){
+    c.globalAlpha=.28;c.drawImage(textures.bg,0,0);
+    c.globalAlpha=.22;c.drawImage(textures.secondary,0,0);
+  }else{c.globalAlpha=.09;c.drawImage(textures.bg,0,0)}
+  c.globalAlpha=.83;c.drawImage(textures.k,0,0);
   c.restore();
   for(let j=0;j<160;j++){
     const y=(j*193+clock*295)%(bottom-topEdge+30)+topEdge;
-    const x=(j*303.3-y*.12-cam*.2+right-left+20)%(right-left+20)+left;
-    line(x,y,x-2,y+11,'#8dbaff36');
+    const x=(j*303.3-(jelly?0:y*.12)-cam*.2+right-left+20)%(right-left+20)+left;
+    if(jelly){
+      const u=bottom-((j*193+clock*(12+j%25))%(bottom-topEdge));
+      box(x+6*Math.sin(j+clock),u,j%3+1,j%3+1,'#88ecff64');
+    }else line(x,y,x-2,y+11,'#8dbaff36');
   }
   for(let z=2;z>=0;z--){
     c.save();world(z);
@@ -180,22 +195,32 @@ function city(){
       for(let y=0;y<720;y+=80)line(0,y,1280,y,ink+'30');
     }
     c.globalAlpha=(.73-.24*Math.min(distance,2))*(1-.34*clamp(p.z-z,0,1));
+    if(jelly)c.globalAlpha=(z===2?.45:.96)-Math.min(1,distance)*(.16+.23*view);
     for(const file of files)c.drawImage(textures[file],0,0);
     c.globalAlpha=1;
-    if(z===1){
+    if(!jelly&&z===1){
       glow(red,12);line(798,359,807,493,red,5);glow(red,0);
       for(let i=0;i<6;i++)line(790,366+i*21,812,377+i*21,red,3);
     }
+    if(!jelly)drawRims(z,distance,ink);
+    c.restore();
+  }
+  // A closer ink may cover a far rim. Keep its collision line visible.
+  if(jelly)for(let z=2;z>=0;z--){
+    c.save();world(z);
+    drawRims(z,Math.abs(p.z-z),layers[z].ink);
+    c.restore();
+  }
+}
+function drawRims(z,distance,ink){
     for(const s of ledges)if(s.z===z){
       const active=s.id===checkpoint+1;
       c.globalAlpha=active?1:1-.36*clamp(distance,0,1);
-      const col=!s.id?white:ink;
+      const col=(!jelly&&!s.id)||(jelly&&active)?white:ink;
       line(s.l,s.y(s.l),s.r,s.y(s.r),dark,10);
-      glow(col,active?16:5);line(s.l,s.y(s.l),s.r,s.y(s.r),col,5);glow(col,0);
+      glow(ink,active?16:5);line(s.l,s.y(s.l),s.r,s.y(s.r),col,5);glow(col,0);
       for(const x of [s.l,s.r])box(x-2,s.y(x)-5,4,10,col);
     }
-    c.restore();
-  }
 }
 function runner(){
   c.save();c.translate(Math.round(p.x),Math.round(p.y));c.scale(p.facing,1);
@@ -223,7 +248,12 @@ function depthGuide(foot){
     const {name,ink}=layers[i],here=p.floor?.z===i;
     const width=here?142:98;
     const bx=clamp(x-width/2,left+14,right-width-14);
-    const above=foot.y>465;
+    const target=ledges[checkpoint+1];
+    const landing=target&&point(mid(target),target.y(mid(target)),target.z);
+    let above=foot.y>465;
+    if(jelly&&landing&&Math.abs(x-landing.x)<115){
+      above=landing.y>y+30;
+    }
     const by=clamp(above?y-126:y+38,topEdge+90,bottom-105);
     line(x,y,x,above?by+34:by,ink,2);
     if(!here)cross(x,y,ink);
@@ -290,7 +320,7 @@ function draw(){
   const size=(.92-.07*p.z)*(1.13-.16*view);
   c.scale(size,size);c.translate(-p.x,-p.y);
   glow('#040217',6);runner();c.restore();
-  if(p.z>1.1){
+  if(!jelly&&p.z>1.1){
     c.save();world(1);
     glow(red,11);line(798,359,807,493,red,5);glow(red,0);
     c.restore();
@@ -299,19 +329,19 @@ function draw(){
   for(let y=topEdge;y<bottom;y+=4)box(left,y,right-left,1,'#04031a1c');
   c.save();c.translate(left+26,topEdge+24);
   label('SIGNAL',0,28,32,white,true);
-  label('02  /  入景',126,26,18,ink);
+  label(jelly?'02  /  水母':'02  /  入景',126,26,18,ink);
   c.globalAlpha=1-.8*view;
   label('A D  移动    W  往里跳    S  往外跳    SPACE  同层跳    SHIFT  侧视    R  重来',0,59,16);
   c.restore();
   c.save();c.translate(right-232,topEdge+26);
-  label((p.floor?layers[p.floor.z].name:'空中')+'    '+(checkpoint+1)+' / 8',0,20,20,white);
-  for(let i=0;i<8;i++)box(i*24,31,19,4,i<=checkpoint?layers[ledges[i].z].ink:'#475177');
+  label((p.floor?layers[p.floor.z].name:'空中')+'    '+(checkpoint+1)+' / '+ledges.length,0,20,20,white);
+  for(let i=0;i<ledges.length;i++)box(i*24,31,19,4,i<=checkpoint?layers[ledges[i].z].ink:'#475177');
   c.restore();
   if(won){
     box(left,topEdge,right-left,bottom-topEdge,'#04061ca8');box(366,280,548,150,dark);
-    label('BACK TO THE LIGHT',416,352,48,yellow,true);
-    label('穿过三层街景   /   坠落 '+falls+' 次   /   R 重新出发',426,395,19);
-    hint.textContent='已抵达黄色招牌';
+    label(jelly?'SURFACE REACHED':'BACK TO THE LIGHT',416,352,48,yellow,true);
+    label((jelly?'穿过水母印版':'穿过三层街景')+'   /   坠落 '+falls+' 次   /   R 重新出发',426,395,19);
+    hint.textContent=jelly?'已抵达水母伞盖':'已抵达黄色招牌';
   }
 }
 let last=performance.now();

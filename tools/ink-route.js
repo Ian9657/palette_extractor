@@ -1,0 +1,89 @@
+// Trace the upper edges of opaque patches. A sliding window rejects loose
+// screen-tone dots, and tolerates small holes in an otherwise solid cel.
+function edges(mask, z) {
+    const w = 1280, h = 720, stride = w + 1;
+    const sum = new Int32Array(stride * (h+1));
+    for (let y=0;y<h;y++) {
+        let row=0;
+        for(let x=0;x<w;x++){
+            row += mask[y*w+x] ? 1 : 0;
+            sum[(y+1)*stride+x+1]=sum[y*stride+x+1]+row;
+        }
+    }
+    function density(x,y) {
+        const p=(y-6)*stride+x-6,q=p+12*stride;
+        return (sum[q+12]-sum[q]-sum[p+12]+sum[p])/144;
+    }
+    const tracks=[];
+    for(let x=8;x<w-8;x+=4){
+        let solid=false;
+        for(let y=6;y<h-14;y+=2){
+            if(density(x,y)<.32){solid=false;continue}
+            if(solid)continue;
+            solid=true;
+            if(y<72 || y>565 || density(x,y+8)<.38)continue;
+            let best=null,score=Infinity;
+            for(const t of tracks){
+                const dx=x-t.x,dy=Math.abs(t.y-y);
+                if(dx>0&&dx<=12&&dy<=dx+6&&dx+dy<score){best=t;score=dx+dy}
+            }
+            if(!best){best={points:[]};tracks.push(best)}
+            best.x=x;best.y=y;best.points.push([x,y]);
+        }
+    }
+    const candidates=[];
+    for(const {points} of tracks){
+        // Fit a short walkable line and keep its residual below a boot height.
+        for(let i=0;i<points.length;i+=3){
+            const [l,a]=points[i];
+            let best;
+            for(let j=i+1;j<points.length;j++){
+                const [r,b]=points[j];
+                if(r-l>90)break;
+                if(r-l<36 || Math.abs(a-b)>.85*(r-l))continue;
+                const slope=(b-a)/(r-l);
+                if(points.slice(i,j+1).some(([x,y])=>Math.abs(y-a-slope*(x-l))>8))continue;
+                best={z,l,r,a,b,x:(l+r)/2,y:(a+b)/2};
+            }
+            if(best)candidates.push(best);
+        }
+    }
+    return candidates;
+}
+module.exports={edges};
+
+// Search left to right, keeping the best path per endpoint, length and
+// visited layer set. Flight time is the descending root of the jump arc.
+function route(masks) {
+    const nodes=['text','accent','primary'].flatMap((name,z)=>edges(masks[name],z))
+        .sort((a,b)=>a.x-b.x);
+    const paths=new Map();
+    let best=null;
+    for(const b of nodes){
+        const options=new Map();
+        if(b.x<320&&b.y>360)options.set('start',{steps:[b],score:b.y/5-b.x/4,seen:1<<b.z});
+        for(const [a,prev] of paths){
+            const dx=b.x-a.x,rise=a.y-b.y;
+            if(dx<80||rise>165||rise< -90||Math.abs(b.z-a.z)>1)continue;
+            const flight=(785+Math.sqrt(785**2-2*1540*rise))/1540;
+            if(dx>286*(flight-.17))continue;
+            for(const path of prev.values()){
+                const n=path.steps.length;
+                if(n>=8)continue;
+                const seen=path.seen|(1<<b.z),key=n+':'+seen;
+                const score=path.score+30+(b.z!==a.z?14:0)+(b.r-b.l)/6-Math.abs(dx-115)/6;
+                if(!options.has(key)||options.get(key).score<score)
+                    options.set(key,{steps:[...path.steps,b],score,seen});
+            }
+        }
+        paths.set(b,options);
+        for(const path of options.values()){
+            if(path.seen!==7||b.z!==1||b.y>160)continue;
+            const score=path.score+b.x/4-b.y/3;
+            if(!best||best.score<score)best={...path,score};
+        }
+    }
+    if(!best)throw Error('No three-layer route to the bell');
+    return best.steps.map(({z,l,r,a,b})=>[z,l,r,a,b]);
+}
+module.exports.route=route;
