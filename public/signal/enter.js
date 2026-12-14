@@ -11,6 +11,7 @@ document.head.append(styles);
 export async function enter(stage, session) {
     await Promise.all([styled, import('./depth.js'),
         session.scene === 'jelly' && import('./jelly/route.js')]);
+    const startGame = await window.loadSignalGame();
     if (!session.valid()) return;
     const { textures } = session;
     for (const key of ['bg','primary','secondary','accent','text','k']) {
@@ -55,7 +56,7 @@ export async function enter(stage, session) {
     page.classList.add('signal-playing');
     try {
         dialog.showModal();
-        stop = window.startSignalGame(dialog, session);
+        stop = startGame(dialog, session);
         const exit = new Promise(resolve => {
             dialog.oncancel = e => {e.preventDefault();resolve()};
             dialog.querySelector('.return-proof').onclick = resolve;

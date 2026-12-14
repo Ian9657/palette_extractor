@@ -411,7 +411,9 @@
                     ROLE_KEYS[5].find(k => palette.theme[k] === plate.ink);
                 if (key) textures[key] = clean[i];
             }
-            await enter(stage, { scene, textures, reference, cropTop: sent.cropTop,
+            const { primary, accent, text, secondary } = palette.theme;
+            const colors = scene === 'jelly' ? [primary, accent, text] : [accent, primary, secondary];
+            await enter(stage, { scene, colors, textures, reference, cropTop: sent.cropTop,
                 record: $('acc-no').textContent, still, valid: () => snapshot === job && playableScene() === scene });
         } catch (error) {
             console.error(error);

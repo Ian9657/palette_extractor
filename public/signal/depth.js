@@ -1,6 +1,6 @@
 'use strict';
 // Standalone demos and the print-proof dialog share one simulation.
-function startSignalGame(root, session = null){
+function startSignalGame(root, session = null, createPlayer){
 const listen = new AbortController();
 const events = {signal:listen.signal};
 const canvas=root.querySelector('canvas'), c=canvas.getContext('2d');
@@ -63,6 +63,10 @@ const layers=jelly?[
   {name:'中景',ink:red,files:['primary']},
   {name:'远景',ink:cyan,files:['accent']}
 ];
+const colors=session?.colors||(jelly?['#3875DA','#ED6304','#F4A30A']:['#66ECF4','#E65F4C','#F4DC4A']);
+const still=session?.still??matchMedia('(prefers-reduced-motion:reduce)').matches;
+let actor;
+try{actor=createPlayer?.(colors,still)}catch(error){console.warn('Using flat runner',error)}
 // Coordinates traced on the original 1280 × 720 separations.
 // The rim bridges small gaps between letters on a single sign.
 const ledges=((jelly && window.jellyRoute) || [
@@ -186,7 +190,7 @@ function update(real){
   for(const d of drops){
     if(d.taken||Math.abs(p.z-d.z)>.22||Math.hypot(p.x-d.x,p.y-29-d.y)>33)continue;
     d.taken=true;
-    spark(d.x,d.y,d.z,layers[d.z].ink,24);
+    spark(d.x,d.y,d.z,colors[2-d.z],24);
     tone(530,complete()?1860:960,.32);
   }
   for(const s of ledges){
@@ -325,7 +329,8 @@ function paletteRunner(){
   c.lineWidth=5;c.strokeStyle=dark;c.stroke(paletteShape);
   c.fillStyle=cyan;c.fill(paletteShape);c.translate(-3,-3);
   c.fillStyle='#F5F0E8';c.fill(paletteShape);
-  for(const [x,y,col] of [[17,25,'#ff4655'],[30,15,'#f0ef00'],[45,18,'#00e5ff']]){
+  for(const [i,[x,y]] of [[17,25],[30,15],[45,18]].entries()){
+    const col=!jelly||drops[i].taken?colors[i]:'#68788c';
     dot(x,y,7,dark);dot(x,y,5,col);
   }
   dot(20,46,5,dark);dot(48,31,5,dark);dot(50,30,1.8,white);
@@ -333,7 +338,7 @@ function paletteRunner(){
 }
 function drawDrops(){
   for(const d of drops)if(!d.taken){
-    const pos=point(d.x,d.y,d.z),col=layers[d.z].ink;
+    const pos=point(d.x,d.y,d.z),col=colors[2-d.z];
     c.save();c.translate(pos.x,pos.y+Math.sin(clock*3+d.z)*4);
     c.globalAlpha=Math.abs(p.z-d.z)<.3?1:.84;
     glow(col,15);dot(0,0,16,dark);glow(col,0);
@@ -349,18 +354,9 @@ function drawDrops(){
   }
 }
 function runner(){
-  if(jelly)return paletteRunner();
-  c.save();c.translate(Math.round(p.x),Math.round(p.y));c.scale(p.facing,1);
-  const step=p.floor?Math.sin(clock*22)*Math.abs(p.vx)/286:1;
-  c.translate(0,Math.abs(step)*-2);
-  line(-2,-18,-5-step*8,-3,'#a8b6e8',7);line(2,-18,5+step*7,-3,white,7);
-  box(-9,-35,18,21,dark);box(-6,-35,12,18,white);
-  line(-5,-32,-13,-21,white,5);
-  box(-8,-51,19,16,dark);box(-7,-52,17,7,white);box(-8,-48,7,12,white);
-  glow(cyan,10);box(2,-43,11,4,cyan);glow(cyan,0);
-  line(-3,-34,-26,-31+Math.sin(clock*9)*3,'#ff285e',5);
-  line(-25,-31+Math.sin(clock*9)*3,-41,-36+Math.sin(clock*11)*4,'#ff285e',3);
-  box(-9,-36,18,5,'#ff285e');c.restore();
+  const m=matrix(p.z),s=p.floor;
+  const slope=s?clamp((m.b+m.d*(s.y(s.r)-s.y(s.l))/(s.r-s.l))/m.a,-.66,.66):0;
+  if(!actor?.draw(c,p,clock,view,flash,drops,slope))paletteRunner();
 }
 // Project one registration point through all plates. The highlighted
 // intersection is the player's actual depth, even during a jump.
@@ -437,11 +433,15 @@ function draw(){
     else if(complete())hint.textContent='三色收齐 · 水母原色已恢复';
     else if(!jumps)hint.textContent='W + D 起跳 · 收集三滴油墨还原照片，或直接冲顶';
   }
-  for(const [j,a] of trail.entries()){
+  for(const a of trail){
     const t=point(a.x,a.y,a.z);
-    c.globalAlpha=j/12;box(t.x-4,t.y-37,8,22,ink);
+    c.save();
+    c.globalAlpha=.4*clamp(1-(clock-a.time)/.19,0,1);
+    c.translate(t.x,t.y);
+    c.scale(a.facing*a.scale,a.scale);
+    c.drawImage(a.image,-60,-83.7,120,100);
+    c.restore();
   }
-  c.globalAlpha=1;
   if(!p.floor){
     for(const s of ledges)if(s.z===p.target&&p.x>=s.l-8&&p.x<=s.r+8&&s.y(p.x)>p.y){
       const t=point(p.x,s.y(p.x),s.z);
@@ -474,7 +474,7 @@ function draw(){
     box(-8,44,201,34,'#07122ad9');
     label('INK  '+drops.filter(d=>d.taken).length+'/3',0,68,18);
     drops.forEach((d,i)=>{
-      const x=107+i*32,col=layers[d.z].ink;
+      const x=107+i*32,col=colors[2-d.z];
       dot(x,61,10,col);if(!d.taken)dot(x,61,7,dark);
     });
   }
@@ -490,18 +490,29 @@ let last=performance.now(),animation;
 function frame(now){
   let dt=Math.min(.06,(now-last)/1000);last=now;
   while(dt>0){const s=Math.min(dt,1/120);update(s);dt-=s}
-  if(p.floor)trail=[];else trail.push({x:p.x,y:p.y,z:p.z});
-  if(trail.length>10)trail.shift();
-  draw();animation=requestAnimationFrame(frame);
+  if(p.floor)trail=[];
+  draw();
+  if(actor&&!still&&!p.floor&&p.from!==p.target&&p.phase<1&&
+      (!trail.length||clock-trail.at(-1).time>.055)){
+    if(trail.length===3)trail.shift();
+    const scale=.87*(.92-.07*p.z)*(1.13-.16*view);
+    trail.push({x:p.x,y:p.y,z:p.z,facing:p.facing,scale,time:clock,image:actor.snapshot()});
+  }
+  animation=requestAnimationFrame(frame);
 }
 draw();
 animation=requestAnimationFrame(frame);
 return ()=>{
   cancelAnimationFrame(animation);
   listen.abort();
+  actor?.dispose();
   if(audio)audio.close();
 };
 }
 
-if(document.currentScript)startSignalGame(document);
-else window.startSignalGame=startSignalGame;
+const playerModule=import('./study/player.js').catch(()=>({}));
+if(document.currentScript)playerModule.then(({createPlayer})=>startSignalGame(document,null,createPlayer));
+else window.loadSignalGame=async()=>{
+    const {createPlayer}=await playerModule;
+    return (root,session)=>startSignalGame(root,session,createPlayer);
+};
