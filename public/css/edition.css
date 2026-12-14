@@ -928,19 +928,20 @@ body::after {
     position: absolute;
     inset: 0;
     transform-style: preserve-3d;
-    /* apart, the stack is lowered so its top layer and tag stay inside the frame */
+    /* Turn around the centre plate, with enough headroom for the tags. */
+    --zoom: calc(1 - var(--e) * 0.42 - var(--e) * (1 - var(--e)) * 0.22);
     transform:
-        translateY(calc(var(--e) * 18%))
-        rotateX(calc(var(--e) * 56deg))
-        rotateZ(calc(var(--e) * -30deg))
-        scale(calc(1 - var(--e) * 0.46));
-    transition: transform 0.24s steps(3, end);
+        rotateX(calc(var(--e) * -10deg))
+        rotateY(calc(var(--e) * 61deg))
+        scale3d(var(--zoom), var(--zoom), var(--zoom));
+    transition: transform 110ms ease-out;
 }
 .proof-layer {
+    transform-style: preserve-3d;
     position: absolute;
     inset: 0;
     transform: translateZ(calc(var(--e) * var(--i) * var(--z-step, 56px)));
-    transition: transform 0.24s steps(3, end);
+    transition: transform 110ms ease-out;
 }
 /* drawn near device pixels (proof.js); pixelated so the plates meet with no
    resampled seam where the sheet would show through */
@@ -956,7 +957,8 @@ body::after {
     position: absolute;
     left: 0;
     top: 0;
-    transform: translateY(-100%);
+    transform-origin: left bottom;
+    transform: translateY(calc(var(--e) * -100%)) rotateY(calc(var(--e) * -61deg)) scale(calc(1 + var(--e) * 0.12));
     white-space: nowrap;
     background: var(--alert-ink);              /* OSD plates, like NO SIGNAL DETECTED */
     color: var(--text-color);
@@ -969,7 +971,20 @@ body::after {
     border: 1px solid var(--signal);           /* one with the plate's outline */
     opacity: 0;
 }
+.proof-tag::before {
+    content: "";
+    display: inline-block;
+    width: 0.65em;
+    height: 0.65em;
+    background: var(--ink);
+    box-shadow: 0 0 0 1px var(--text-color);
+    margin-right: 0.5em;
+}
 .proof-stage.apart .proof-tag { opacity: 1; }
+@media (max-width: 650px) {
+    .proof-tag { font-size: 12px; padding: 2px; letter-spacing: 0; }
+    .proof-tag::before { display: block; margin: 1px auto 3px; width: 10px; height: 3px; }
+}
 
 /* Lock: when the last plate seats, the set says so for half a second */
 .proof-lock {

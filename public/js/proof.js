@@ -58,7 +58,7 @@
             plates.push({ ctx: c.getContext('2d'), tag, text: '' });
         }
         while (plates.length > n) rig.lastChild.remove(), plates.pop();
-        plates.forEach((P, i) => P.tag.parentNode.style.setProperty('--i', i));
+        plates.forEach((P, i) => P.tag.parentNode.style.setProperty('--i', i - (n - 1) / 2));
         sizeDepth();
     }
 
@@ -190,7 +190,13 @@
         stage.setAttribute('aria-label', `Proof: the photo redrawn in the ${Object.keys(palette.theme).length} extracted inks`);
         setPlateCount(r.plates.length);
         r.plates.forEach((buf, i) => {
-            plates[i].ctx.putImageData(new ImageData(new Uint8ClampedArray(buf), W, H), 0, 0);
+            const pixels = new Uint8ClampedArray(buf);
+            plates[i].ctx.putImageData(new ImageData(pixels, W, H), 0, 0);
+            // Plate order follows area, not palette order. Read its actual ink.
+            let a = 3;
+            while (a < pixels.length && !pixels[a]) a += 4;
+            plates[i].tag.style.setProperty('--ink', a < pixels.length
+                ? `rgb(${pixels[a - 3]} ${pixels[a - 2]} ${pixels[a - 1]})` : 'transparent');
             plates[i].text = i === r.plates.length - 1 ? 'K' : `P${i + 1}`;
         });
         clean = plates.map(P => copyOf(P.ctx.canvas));
@@ -323,8 +329,9 @@
     });
 
     // ---- Take apart / install ----
-    let explode = 0;
+    let explode = 0, pendingStep;
     function setExplode(n) {
+        clearTimeout(pendingStep);
         n = Math.max(0, Math.min(STEPS, n));
         if (n === explode) return;
         const opening = explode === 0 && n > 0;
@@ -343,19 +350,18 @@
         syncEject();
     }
     function runTo(target) {
+        clearTimeout(pendingStep);
         const dir = Math.sign(target - explode);
         if (!dir) return;
         if (still) { setExplode(target); return; }
-        const step = () => { setExplode(explode + dir); if (explode !== target) setTimeout(step, 90); };
+        const step = () => { setExplode(explode + dir); if (explode !== target) pendingStep = setTimeout(step, 90); };
         step();
     }
-    // Depth scales with the frame and the plate count, so the stack stays
-    // inside it at any width (tuned at 819 px wide: 224 px from bottom to
-    // top plate, 1800 px perspective)
+    // Keep the stack centred as the ink count changes.
     function sizeDepth() {
         const w = stage.clientWidth;
-        stage.style.setProperty('--z-step', (w * 0.272 / Math.max(1, plates.length - 1)).toFixed(1) + 'px');
-        stage.style.setProperty('--persp', (w * 2.2).toFixed(0) + 'px');
+        stage.style.setProperty('--z-step', (w * 1.05 / Math.max(1, plates.length - 1)).toFixed(1) + 'px');
+        stage.style.setProperty('--persp', (w * 5).toFixed(0) + 'px');
     }
     new ResizeObserver(sizeDepth).observe(stage);
 
@@ -373,10 +379,11 @@
     let drag = null;
     stage.addEventListener('pointerdown', e => {
         if (e.button !== 0 || stage.classList.contains('empty')) return;
-        drag = { x: e.clientX, start: explode };
+        clearTimeout(pendingStep);
+        drag = { x: e.clientX, start: explode, step: Math.min(50, stage.clientWidth / 9) };
         stage.setPointerCapture(e.pointerId);
     });
-    stage.addEventListener('pointermove', e => { if (drag) setExplode(drag.start + Math.round((e.clientX - drag.x) / 50)); });
+    stage.addEventListener('pointermove', e => { if (drag) setExplode(drag.start + Math.round((e.clientX - drag.x) / drag.step)); });
     stage.addEventListener('pointerup', () => { drag = null; });
     stage.addEventListener('pointercancel', () => { drag = null; });
 

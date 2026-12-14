@@ -128,7 +128,7 @@ Section names must be consistent: a label used in the margin is not repeated as 
 - Drawn near the frame's device pixels (960–1920 wide), every size scaled from the 960 baseline.
 
 **Separation**
-- One plate per extracted ink (its cels and everything else printed in it) plus a K plate for the line work. Every pixel is on exactly one plate. Stacked by area, the plate covering most at the bottom, K on top. Tags are short (P1… K) so 3–8 inks all read.
+- One plate per extracted ink (its cels and everything else printed in it) plus a K plate for the line work. Every pixel is on exactly one plate. Stacked by area, the plate covering most at the bottom, K on top. EJECT turns around the centre of the stack to show the plates side by side. Short tags (P1… K) face the reader and show a sample of each ink.
 - `◐ INVERT PROOF ⇄ REVERT PROOF` (above the frame) shows the palette's derived opposite-lightness mode in the proof; it names its action, never a page theme (there is no day/night).
 - Static. One EJECT ⇄ INSTALL button (or drag) separates the plates in steps; the frame is also a keyboard slider (Enter/Space = EJECT ⇄ INSTALL, ←/→ one step, Home seated, End fully apart; `aria-valuenow` = step); the stack always stays inside the frame. Tags are OSD plates (Chakra Petch on `--alert-ink`, 1 px `--signal` border).
 
