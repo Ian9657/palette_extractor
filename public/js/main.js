@@ -433,13 +433,18 @@ function themeModes() {
     return isDarkTheme(base) ? { light: other, dark: base } : { light: base, dark: other };
 }
 
+// Derived foreground only: never add a swatch, plate, or stored role.
+function exportColors(theme) {
+    return { ...theme, 'on-primary': inkOn(theme.primary) };
+}
+
 function exportToFigma(e) {
     if (!palette) return;
     const { light, dark } = themeModes();
     const tokens = {};
     for (const [mode, theme] of [['Palette', palette.theme], ['Palette/light', light], ['Palette/dark', dark]]) {
         tokens[mode] = {};
-        Object.entries(theme).forEach(([key, value]) => {
+        Object.entries(exportColors(theme)).forEach(([key, value]) => {
             tokens[mode][key] = { "value": value, "type": "color" };
         });
     }
@@ -456,6 +461,7 @@ function exportToTailwind(e) {
     Object.entries(palette.theme).forEach(([key, value]) => {
         colors[key === 'text' ? 'foreground' : (key === 'bg' ? 'background' : key)] = { DEFAULT: value, ...tonalScale(value) };
     });
+    colors['on-primary'] = inkOn(palette.theme.primary);
     const config = { theme: { extend: { colors } } };
     const content = `module.exports = ${JSON.stringify(config, null, 2)};`;
     downloadConfig(content, 'tailwind.config.js', e.target);
@@ -465,7 +471,7 @@ function exportToCSS(e) {
     if (!palette) return;
     const { light, dark } = themeModes();
     const block = (selector, theme, toValue) =>
-        `${selector} {\n` + Object.entries(theme).map(([key, v]) => `  --${key}-color: ${toValue(v)};\n`).join('') + '}\n';
+        `${selector} {\n` + Object.entries(exportColors(theme)).map(([key, v]) => `  --${key}-color: ${toValue(v)};\n`).join('') + '}\n';
     const indent = str => str.replace(/^(?=.)/gm, '  ');
     const modes = toValue =>
         block(':root', light, toValue) +
@@ -478,16 +484,17 @@ function exportToCSS(e) {
     downloadConfig(content, 'theme.css', e.target);
 }
 
-// The extracted colours only, as one :root block to paste into a stylesheet.
+// The extracted colours and button ink, as one :root block to paste into a stylesheet.
 // Same names as theme.css; the derived other mode stays in the file.
 function cssRootBlock(theme) {
     const k = Object.keys(theme).length;
     const lines = ROLE_KEYS[k].map(key => `  --${key}-color: ${theme[key]};`);
     const width = Math.max(...lines.map(l => l.length));
+    const onPrimary = `  --on-primary-color: ${inkOn(theme.primary)};  /* ON PRIMARY */`;
     return ':root {\n' + lines.map((line, i) => {
         const key = ROLE_KEYS[k][i];
         return `${line.padEnd(width)}  /* ${ROLE_NAMES[k][i]} · ${ntc.name(theme[key])[1]} */\n`;
-    }).join('') + '}\n';
+    }).join('') + onPrimary + '\n}\n';
 }
 
 // The label is read once: a second click inside 1.5 s must not save COPIED as the label
@@ -539,6 +546,7 @@ function setPalette(next, saveToHistory = false) {
     // 1. Update Global CSS Variables (Accents only)
     root.style.setProperty('--secondary-color', theme.secondary || theme.bg);
     root.style.setProperty('--primary-color', theme.primary);
+    root.style.setProperty('--on-primary-color', inkOn(theme.primary));
     root.style.setProperty('--accent-color', theme.accent || theme.primary);
 
     // 2. Proof metadata
@@ -602,6 +610,7 @@ function applyMockupTheme() {
         mockup.style.setProperty('--text-color', theme.text);
         mockup.style.setProperty('--border-color', theme.text);
         mockup.style.setProperty('--primary-color', theme.primary);
+        mockup.style.setProperty('--on-primary-color', inkOn(theme.primary));
         mockup.style.setProperty('--accent-color', theme.accent || theme.primary);
         mockup.style.setProperty('--secondary-color', theme.secondary || theme.bg);
     }

@@ -186,6 +186,16 @@ test('saliency is high on a small vivid patch and low on the large field', () =>
     assert.ok(at(180) > 2 * at(20), `neon ${at(180)} vs field ${at(20)}`);
 });
 
+test('extra transparent padding leaves the visible colour weights unchanged', () => {
+    const img = neonScene();
+    function padded(height) {
+        const data = new Uint8ClampedArray(img.width * height * 4);
+        data.set(img.data, 5 * img.width * 4);
+        return C.buildHistogram(data, img.width, height).bins;
+    }
+    assert.deepEqual(padded(160), padded(30));
+});
+
 test('a small vivid light survives selection for every seed, even at k = 3', () => {
     const img = neonScene();
     const hist = C.buildHistogram(img.data, img.width, img.height);
@@ -264,4 +274,13 @@ test('a large image (2000 × 1500 noise) is read in reasonable time', () => {
     const t = Date.now();
     assertValidPalette(C.extractPalette(data, w, h, 5), 5, 'noise');
     assert.ok(Date.now() - t < 20000, `took ${Date.now() - t} ms`);
+});
+
+test('button ink is the more readable black or white for either theme', () => {
+    for (const bg of ['#000000', '#FFFFFF', '#FF0000', '#777777', '#757575', '#747474', '#3875DA', '#99408F']) {
+        const ratio = hex => C.contrastRatio(C.hexToRgb(bg), C.hexToRgb(hex));
+        const actual = ratio(C.inkOn(bg));
+        assert.equal(actual, Math.max(ratio('#000000'), ratio('#FFFFFF')));
+        assert.ok(actual >= 4.5);
+    }
 });

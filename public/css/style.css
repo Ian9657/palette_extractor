@@ -443,7 +443,7 @@ h2 { font-size: 2rem; letter-spacing: -0.02em; }
 }
 .mockup-button {
     background: var(--primary-color);
-    color: var(--bg-color);
+    color: var(--on-primary-color, var(--bg-color));
 }
 .mockup-button-secondary {
     background: transparent;

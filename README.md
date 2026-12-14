@@ -77,6 +77,7 @@ If the image has fewer distinct colours than `k`, the missing ones are derived f
 
 - WCAG ratio or APCA (0.0.98G-4g) matrix for every pair.
 - CVD simulation: Machado et al. 2009 at severity 1.0, in linear sRGB. Warnings when `primary`/`accent`/`secondary`/`highlight` pairs collapse.
+- Text on primary buttons uses the higher-contrast black or white. CSS exports include `--on-primary-color`, Tailwind and Figma include `on-primary`. This value adds no swatch.
 - COPY CSS puts the extracted colours on the clipboard as one `:root` block (role and colour name in a comment per line). CSS FILE downloads light and dark sets (hex plus `oklch()` overrides) and a Tailwind config with an 11-step scale (50–950: OKLCH L 0.97 → 0.24 at the source hue, chroma tapered away from L 0.6).
 - Figma token JSON, a 1200 × 1500 PNG cover, and a share link `#p=HEX-HEX-…` in role order.
 

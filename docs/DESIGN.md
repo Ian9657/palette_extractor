@@ -102,7 +102,7 @@ Adding a new effect requires: which screen-side object it belongs to, its durati
 
 ## 8. Page anatomy (new edition)
 
-1. **Masthead** — mono line (VOL. 01 — edition name · ISSUE nnn · date), nameplate PALETTE with one off-register `--signal` plate, EXTRACTOR + "A REGISTER OF COLOUR", the page's **only** heavy double rule. The edition name appears once.
+1. **Masthead** — mono line (VOL. 02 — edition name · ISSUE nnn · date), nameplate PALETTE with one off-register `--signal` plate, EXTRACTOR + "A REGISTER OF COLOUR", the page's **only** heavy double rule. The edition name appears once.
 2. **01 Intake** — Fig. 1 (4:3 drop zone; controls COLOURS/REROLL directly under it; then SAMPLES: six Unsplash photographs, 1920 × 1440 in `public/samples/` with 256 px thumbnails in `public/samples/thumbs/` (the row shows them at most ~82 px wide, so 3× screens stay sharp); one click deposits one, `samples.js`) + opener: kicker, primary-colour rule, headline = primary colour's name, factual standfirst, accession record (folded until an object exists; once filed it shows OBJ. NO., SOURCE and CONDITION, and FULL RECORD unfolds the rest).
 3. **02 Specimen** — COLOUR BAR; actions: STAR, SAVE COVER, EXPORT ▾ (link, CSS, Tailwind, Figma). OKLCH line under each swatch.
 4. **03 Relations** — contrast matrix (WCAG/APCA) with type-specimen hover; CVD strips in two columns.
@@ -128,7 +128,8 @@ Section names must be consistent: a label used in the margin is not repeated as 
 - Drawn near the frame's device pixels (960–1920 wide), every size scaled from the 960 baseline.
 
 **Separation**
-- One plate per extracted ink (its cels and everything else printed in it) plus a K plate for the line work. Every pixel is on exactly one plate. Stacked by area, the plate covering most at the bottom, K on top. Tags are short (P1… K) so 3–8 inks all read.
+- One plate per extracted ink (its cels and everything else printed in it) plus a K plate for the line work. Every pixel is on exactly one plate. Stacked by area, the plate covering most at the bottom, K on top. EJECT turns around the centre of the stack to show the plates side by side. Short tags (P1… K) face the reader and show a sample of each ink.
+- Hover a separated plate or its tag to see the clean ink over the same faint photographic crop. The face-on view ignores pointer events so it never intercepts a drag. A short scan follows the direction of travel, disabled under reduced motion.
 - `◐ INVERT PROOF ⇄ REVERT PROOF` (above the frame) shows the palette's derived opposite-lightness mode in the proof; it names its action, never a page theme (there is no day/night).
 - Static. One EJECT ⇄ INSTALL button (or drag) separates the plates in steps; the frame is also a keyboard slider (Enter/Space = EJECT ⇄ INSTALL, ←/→ one step, Home seated, End fully apart; `aria-valuenow` = step); the stack always stays inside the frame. Tags are OSD plates (Chakra Petch on `--alert-ink`, 1 px `--signal` border).
 
