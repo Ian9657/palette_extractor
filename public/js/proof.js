@@ -128,6 +128,7 @@
     let job = 0, sent = { img: null, key: '' }, imgIds = new WeakMap(), nextImg = 0;
     function render(theme) {
         const img = currentImgEl || keptThumb();
+        portal.hidden = true;
         clearInspection();
         if (!img) {
             stage.classList.add('empty');
@@ -178,7 +179,7 @@
             const data = x.getImageData(0, 0, w, h).data;
             msg.src = { imgId: imgIds.get(img), data, w, h, soft, crop, object, srcW: sw, srcH: sh };
             move.push(data.buffer);
-            sent = { img, key, reference: c };
+            sent = { img, key, reference: c, cropTop: crop.y * 1280 / sw };
         }
         worker.postMessage(msg, move);
     }
@@ -204,6 +205,8 @@
             plates[i].text = i === r.plates.length - 1 ? 'K' : `P${i + 1}`;
         });
         clean = plates.map(P => copyOf(P.ctx.canvas));
+        readyJob = job;
+        syncPortal();
         if (explode > 0) plates.forEach(P => { P.tag.textContent = P.text; });
         $('proof-line').textContent = `${(Math.round(r.lineShare * 1000) / 10).toFixed(1)}%`;
     };
@@ -358,6 +361,68 @@
     lock.textContent = 'SIGNAL LOCKED';
     stage.appendChild(lock);
 
+    // Only these two unmodified records have a verified route. Comparing
+    // role colours as well as source pixels rules out swaps and recalled themes.
+    const routes = {
+        '3DBA1134': ['jelly', '#0B2C65#9C451A#3875DA#ED6304#F4A30A'],
+        '3C0EC608': ['city', '#3E403B#F4DC4A#E65F4C#66ECF4#ECF2ED']
+    };
+    const portal = document.createElement('button');
+    portal.className = 'proof-lock proof-play';
+    portal.type = 'button';
+    portal.hidden = true;
+    portal.setAttribute('aria-haspopup', 'dialog');
+    portal.textContent = 'SIGNAL LOCKED  ▸';
+    const mount = document.createElement('div');
+    mount.className = 'proof-mount';
+    stage.before(mount);
+    mount.append(stage, portal);
+    let readyJob = -1, entering = false;
+    function playableScene() {
+        if (explode !== STEPS || readyJob !== job || !currentImgEl || sent.img !== currentImgEl ||
+            isExtracting || proofInverted || selectionRectDom || currentK !== 5 ||
+            palette.seed !== 1 || currentSeed !== 1 || $('acc-status').textContent !== 'FILED') return;
+        const route = routes[$('acc-check').textContent];
+        if (route && ROLE_KEYS[5].map(k => palette.theme[k]).join('') === route[1]) return route[0];
+    }
+    function syncPortal() {
+        const scene = playableScene();
+        portal.hidden = !scene;
+        if (scene) {
+            const name = scene === 'jelly' ? 'Jellyfish' : 'Neon City';
+            portal.setAttribute('aria-label', 'Signal locked — play ' + name);
+            portal.title = 'Enter the print · ' + name;
+        }
+    }
+    on('deposit', () => { portal.hidden = true; });
+    on('extract-start', () => { portal.hidden = true; });
+    portal.addEventListener('click', async () => {
+        const scene = playableScene(), snapshot = job;
+        if (!scene || entering) return;
+        entering = true;
+        clearInspection();
+        portal.textContent = 'LINKING…';
+        try {
+            const { enter } = await import('../signal/enter.js');
+            if (snapshot !== job || playableScene() !== scene) return;
+            const textures = {};
+            for (const [i, plate] of plates.entries()) {
+                const key = i === plates.length - 1 ? 'k' :
+                    ROLE_KEYS[5].find(k => palette.theme[k] === plate.ink);
+                if (key) textures[key] = clean[i];
+            }
+            await enter(stage, { scene, textures, reference, cropTop: sent.cropTop,
+                record: $('acc-no').textContent, still, valid: () => snapshot === job && playableScene() === scene });
+        } catch (error) {
+            console.error(error);
+            portal.textContent = 'RETRY ▸';
+            return;
+        } finally {
+            entering = false;
+            if (portal.textContent === 'LINKING…') portal.textContent = 'SIGNAL LOCKED  ▸';
+        }
+    });
+
     function keptThumb() {
         if (typeof thumbs !== 'object' || !palette) return null;
         const t = thumbs[Object.values(palette.theme).join('')];
@@ -422,10 +487,11 @@
 
     // One control: EJECT takes it apart, the same button seats it again
     const ejectBtn = $('proof-eject');
-    const hint = stage.parentNode.querySelector('.proof-hint');
+    const hint = stage.closest('.proof-screen').querySelector('.proof-hint');
     const closedHint = hint.textContent;
     const syncEject = () => {
         const apart = explode > 0;
+        syncPortal();
         hint.textContent = apart ? 'HOVER A PLATE TO SEE ITS INK' : closedHint;
         ejectBtn.textContent = apart ? 'INSTALL' : 'EJECT PLATES';
         ejectBtn.setAttribute('aria-pressed', apart);

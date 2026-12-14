@@ -113,6 +113,7 @@ Section names must be consistent: a label used in the margin is not repeated as 
 
 ### 8.1 04 Proof (`proof.js` on the page, `proof-worker.js` for the pixels)
 
+- On the prototype branch, a fully open default five-ink Jellyfish or Neon City proof offers SIGNAL LOCKED ▸. The lock sits outside the slider so it can take focus independently. Only activation loads the game. It uses clean copies of the current plates and the proof crop. Escape or Return restores the open proof without filing a record. The brief lock on seating remains unchanged.
 - Apart, the K plate sits on a pale film (`--text-color`, up to 80 % as the stack opens): its ink is the palette's darkest and would vanish on the sheet. Its pixels don't change; seated, the film is gone.
 
 **Framing**

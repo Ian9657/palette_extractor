@@ -915,7 +915,6 @@ body::after {
     --e: 0;                                   /* 0 assembled … 1 fully apart, set in steps */
     position: relative;
     aspect-ratio: 16 / 9;
-    perspective: var(--persp, 1800px);   /* both scale with the stage (proof.js) */
     cursor: grab;
     touch-action: pan-y;
     user-select: none;
@@ -927,20 +926,19 @@ body::after {
 .proof-rig {
     position: absolute;
     inset: 0;
-    transform-style: preserve-3d;
-    /* Turn around the centre plate, with enough headroom for the tags. */
+    perspective: var(--persp, 1800px);
     --zoom: calc(1 - var(--e) * 0.42 - var(--e) * (1 - var(--e)) * 0.22);
+}
+.proof-layer {
+    position: absolute;
+    inset: 0;
+    /* Compose the full projection per plate so WebKit cannot flatten the
+       stack before its common rotation. All plates share the same origin. */
     transform:
         rotateX(calc(var(--e) * -10deg))
         rotateY(calc(var(--e) * 61deg))
-        scale3d(var(--zoom), var(--zoom), var(--zoom));
-    transition: transform 110ms ease-out;
-}
-.proof-layer {
-    transform-style: preserve-3d;
-    position: absolute;
-    inset: 0;
-    transform: translateZ(calc(var(--e) * var(--i) * var(--z-step, 56px)));
+        scale3d(var(--zoom), var(--zoom), var(--zoom))
+        translateZ(calc(var(--e) * var(--i) * var(--z-step, 56px)));
     transition: transform 110ms ease-out;
 }
 /* drawn near device pixels (proof.js); pixelated so the plates meet with no
@@ -1237,3 +1235,31 @@ h1, h2, h3, .title,
 /* Errors (DESIGN.md §6.1: --danger, errors only): Fig. 1's caption, a button whose action failed */
 .fig-error { color: var(--danger); font-weight: 600; }
 .btn-export.failed { background: transparent; color: var(--danger); border-color: var(--danger); }
+
+/* Keep the playable lock outside the slider's hit plane and keyboard handler. */
+.proof-mount { position: relative; }
+.proof-play:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: .6em;
+    top: auto;
+    bottom: 3%;
+    translate: -50% 0;
+    opacity: 1;
+    pointer-events: auto;
+    cursor: pointer;
+    border: 1px solid var(--signal);
+    font-size: clamp(.73rem, 1.15vw, 1rem);
+    padding: .35em .7em;
+}
+.proof-play::before {
+    content: "";
+    width: 1.65em;
+    height: 1.65em;
+    background: url('../icon.svg') center / contain no-repeat;
+}
+.proof-play:is(:hover,:focus-visible) { background: var(--signal); color: var(--alert-ink); }
+@media (prefers-reduced-motion: no-preference) {
+    .proof-play:not([hidden]) { animation: proof-link .26s steps(4,end); }
+    @keyframes proof-link { from { opacity: 0; transform: translateY(5px); } }
+}

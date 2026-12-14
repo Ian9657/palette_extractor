@@ -1,6 +1,10 @@
 'use strict';
-const canvas=document.querySelector('canvas'), c=canvas.getContext('2d');
-const hint=document.querySelector('#hint'), sound=document.querySelector('#sound');
+// Standalone demos and the print-proof dialog share one simulation.
+function startSignalGame(root, session = null){
+const listen = new AbortController();
+const events = {signal:listen.signal};
+const canvas=root.querySelector('canvas'), c=canvas.getContext('2d');
+const hint=root.querySelector('#hint'), sound=root.querySelector('#sound');
 const yellow='#ffed50', cyan='#51f5ff', white='#f2faff', dark='#090d20';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 let audio, muted=false;
@@ -13,7 +17,7 @@ function tone(hz,end,duration=.14){
 }
 function wake(){if(window.AudioContext) audio??=new AudioContext()}
 sound.onclick=()=>{wake();muted=!muted;sound.textContent='M 声音'+(muted?'关':'开');tone(300,600);sound.blur()};
-const full=document.querySelector('#full');
+const full=root.querySelector('#full');
 full.onclick=async()=>{
   full.blur();
   try{
@@ -21,7 +25,9 @@ full.onclick=async()=>{
     else await document.documentElement.requestFullscreen();
   }catch{full.textContent='请使用浏览器全屏'}
 };
-document.onfullscreenchange=()=>full.textContent=document.fullscreenElement?'F 退出全屏':'F 全屏 ⛶';
+document.addEventListener('fullscreenchange',()=>{
+  full.textContent=document.fullscreenElement?'F 退出全屏':'F 全屏 ⛶';
+},events);
 if(!document.fullscreenEnabled)full.hidden=true;
 // Extend the scene past the reference frame without stretching the player.
 let unit,left,topEdge,right,bottom;
@@ -34,7 +40,7 @@ function resize(){
   topEdge=(720-canvas.height/unit)/2;
   right=1280-left;bottom=720-topEdge;
 }
-onresize=()=>{resize();draw()};resize();
+window.addEventListener('resize',()=>{resize();draw()},events);resize();
 function box(x,y,w,h,color){c.fillStyle=color;c.fillRect(x,y,w,h)}
 function label(str,x,y,size,color=white,bold=false){
   c.fillStyle=color;c.font=(bold?'700 ':'600 ')+size+'px "'+(bold?'Chakra Petch':'IBM Plex Mono')+'"';c.fillText(str,x,y);
@@ -45,7 +51,9 @@ function line(x,y,u,v,color,width=1){
 function glow(color,r){c.shadowBlur=r;c.shadowColor=color}
 function cross(x,y,col){line(x-8,y,x+8,y,col,2);line(x,y-8,x,y+8,col,2)}
 const red='#ff586d';
-const jelly=Boolean(window.jellyRoute);
+const jelly=session?session.scene==='jelly':Boolean(window.jellyRoute);
+// Shift the baked rims by the difference between the demo and proof crops.
+const dy=session?(jelly?83:125)-session.cropTop:0;
 const layers=jelly?[
   {name:'近景',ink:'#ffe270',files:['text']},
   {name:'中景',ink:'#ff8553',files:['accent']},
@@ -57,13 +65,13 @@ const layers=jelly?[
 ];
 // Coordinates traced on the original 1280 × 720 separations.
 // The rim bridges small gaps between letters on a single sign.
-const ledges=(window.jellyRoute || [
+const ledges=((jelly && window.jellyRoute) || [
   [0,242,338,201,282],[1,466,523,392,394],[2,639,704,420,415],
   [2,824,856,533,533],[1,917,1008,530,488],[0,1042,1093,374,354],
   [1,1036,1135,276,211],[0,1141,1253,129,103]
-]).map(([z,l,r,a,b],id)=>({z,l,r,id,y:x=>a+(b-a)*clamp((x-l)/(r-l),0,1)}));
-const textures={};
-for(const name of ['bg','k',...(jelly?['secondary']:[]),...layers.flatMap(l=>l.files)]){
+]).map(([z,l,r,a,b],id)=>({z,l,r,id,y:x=>dy+a+(b-a)*clamp((x-l)/(r-l),0,1)}));
+const textures=session?.textures||{};
+if(!session)for(const name of ['bg','k',...(jelly?['secondary']:[]),...layers.flatMap(l=>l.files)]){
   const img=new Image();img.src=(jelly?'jelly/':'')+name+'.png';textures[name]=img;
 }
 // One optional ink per depth. The detours follow the generated platforms.
@@ -71,8 +79,8 @@ const drops=jelly?[2,4,5].map((id,i)=>{
   const s=ledges[id], z=[2,1,0][i];
   return {x:(s.l+s.r)/2+[-45,-56,48][i],y:s.y((s.l+s.r)/2)-[64,132,131][i],z,taken:false};
 }):[];
-const photo=new Image();
-if(jelly)photo.src='../samples/jellyfish.jpg';
+const photo=session?.reference||new Image();
+if(jelly&&!session)photo.src='../samples/jellyfish.jpg';
 const complete=()=>jelly&&drops.every(d=>d.taken);
 let reveal=0, jumps=0, burst=[],buffer=null;
 function spark(x,y,z,col,n){
@@ -111,8 +119,8 @@ function leap(d){
   tone(d?200:320,d>0?920:d<0?100:620,.26);
 }
 const looking=()=>keys.has('ShiftLeft')||keys.has('ShiftRight');
-onkeydown=e=>{
-  if(e.target.tagName==='BUTTON')return;
+function press(e){
+  if(e.target.tagName==='BUTTON'&&['Enter','Space'].includes(e.code))return;
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
   if(e.repeat)return;
   if(e.code==='KeyF')return full.click();
@@ -125,8 +133,17 @@ onkeydown=e=>{
     spawn(0);falls=jumps=reveal=0;drops.forEach(d=>d.taken=false);
   }
 };
-onkeyup=e=>keys.delete(e.code);
-onblur=()=>{keys.clear();buffer=null};
+window.addEventListener('keydown',press,events);
+window.addEventListener('keyup',e=>keys.delete(e.code),events);
+window.addEventListener('blur',()=>{keys.clear();buffer=null},events);
+for(const control of root.querySelectorAll('[data-game-key]')){
+  const code=control.dataset.gameKey;
+  control.onpointerdown=e=>{
+    e.preventDefault();control.setPointerCapture(e.pointerId);
+    press({code,target:canvas,preventDefault(){}});
+  };
+  control.onlostpointercapture=()=>keys.delete(code);
+}
 function update(real){
   const dt=real*(looking()?.23:1);
   // A damped camera keeps its velocity when Shift is released mid-flight.
@@ -160,7 +177,7 @@ function update(real){
   p.phase=Math.min(1,p.phase+dt/(p.shifted?.19:.52));
   p.z=p.from+(p.target-p.from)*p.phase**2*(3-2*p.phase);
   // The red vertical strip of the centre tower blocks the middle lane.
-  if(!jelly&&p.target===1&&p.y>300&&p.y<540&&Math.abs(p.x-802)<16){
+  if(!jelly&&p.target===1&&p.y>300+dy&&p.y<540+dy&&Math.abs(p.x-802)<16){
     p.x=oldX<802?786:818;p.vx=0;
   }
   if(p.floor&&(p.x<p.floor.l-7||p.x>p.floor.r+7))p.floor=null;
@@ -247,16 +264,16 @@ function city(){
     for(const file of files)c.drawImage(textures[file],0,0);
     c.globalAlpha=1;
     if(!jelly&&z===1){
-      glow(red,12);line(798,359,807,493,red,5);glow(red,0);
-      for(let i=0;i<6;i++)line(790,366+i*21,812,377+i*21,red,3);
+      glow(red,12);line(798,359+dy,807,493+dy,red,5);glow(red,0);
+      for(let i=0;i<6;i++)line(790,366+dy+i*21,812,377+dy+i*21,red,3);
     }
     if(!jelly)drawRims(z,distance,ink);
     c.restore();
   }
-  if(reveal&&photo.naturalWidth){
+  if(reveal&&(session||photo.naturalWidth)){
     // Same framing as signal-plates.js. Keep the inks legible in side view.
     c.save();world(p.z);c.globalAlpha=reveal*(1-view)*.84;
-    c.drawImage(photo,0,-83,1280,960);c.restore();
+    if(session)c.drawImage(photo,0,0,1280,720);else c.drawImage(photo,0,-83,1280,960);c.restore();
   }
   // A closer ink may cover a far rim. Keep its collision line visible.
   if(jelly)for(let z=2;z>=0;z--){
@@ -438,7 +455,7 @@ function draw(){
   glow('#040217',6);runner();c.restore();
   if(!jelly&&p.z>1.1){
     c.save();world(1);
-    glow(red,11);line(798,359,807,493,red,5);glow(red,0);
+    glow(red,11);line(798,359+dy,807,493+dy,red,5);glow(red,0);
     c.restore();
   }
   if(flash)line(foot.x-30*flash,foot.y,foot.x+30*flash,foot.y,white,4);
@@ -446,6 +463,7 @@ function draw(){
   c.save();c.translate(left+26,topEdge+24);
   label('SIGNAL',0,28,32,white,true);
   label(jelly?'02  /  水母':'02  /  入景',126,26,18,ink);
+  if(session)label(session.record,270,26,16,white);
   c.globalAlpha=jelly&&jumps?0:1-.8*view;
   label('A D  移动    W  往里跳    S  往外跳    SPACE  同层跳    SHIFT  侧视    R  重来',0,59,16);
   c.restore();
@@ -468,12 +486,22 @@ function draw(){
     hint.textContent=jelly?'已抵达水母伞盖':'已抵达黄色招牌';
   }
 }
-let last=performance.now();
+let last=performance.now(),animation;
 function frame(now){
   let dt=Math.min(.06,(now-last)/1000);last=now;
   while(dt>0){const s=Math.min(dt,1/120);update(s);dt-=s}
   if(p.floor)trail=[];else trail.push({x:p.x,y:p.y,z:p.z});
   if(trail.length>10)trail.shift();
-  draw();requestAnimationFrame(frame);
+  draw();animation=requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+draw();
+animation=requestAnimationFrame(frame);
+return ()=>{
+  cancelAnimationFrame(animation);
+  listen.abort();
+  if(audio)audio.close();
+};
+}
+
+if(document.currentScript)startSignalGame(document);
+else window.startSignalGame=startSignalGame;

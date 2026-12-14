@@ -1,0 +1,46 @@
+html.signal-playing { overflow: hidden; }
+dialog.signal-game {
+    position: fixed;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    background: #080c22;
+    overflow: hidden;
+    transform-origin: 0 0;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+.signal-game::backdrop { background: #030613cc; }
+.signal-game canvas { width: 100%; height: 100%; display: block; outline: none; }
+.signal-game .game-bar, .signal-game .game-pad {
+    position: absolute;
+    inset: auto 2% max(12px, env(safe-area-inset-bottom));
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+.signal-game button {
+    background: #080e21dd;
+    border: 1px solid #99d2e542;
+    color: #e4faff;
+    font: 600 clamp(11px, 1vw, 15px) 'IBM Plex Mono', monospace;
+    padding: 10px;
+    cursor: pointer;
+    touch-action: none;
+}
+.signal-game #hint { color: #fff58d; margin-right: auto; border: none; cursor: default; }
+.signal-game button:is(:focus-visible,:hover,:active):enabled { color: #07122a; background: #5ee8ff; }
+.signal-game .game-pad { display: none; }
+@media (pointer: coarse), (max-width: 760px) {
+    .signal-game .game-pad { display: flex; justify-content: space-between; }
+    .signal-game .game-pad button { padding: 0; min-height: 44px; flex: 1; max-width: 84px; }
+    .signal-game .game-bar { inset: max(8px,env(safe-area-inset-top)) 2% auto; justify-content: end; }
+    .signal-game #hint { position: absolute; top: 100%; left: 0; padding: 4px; }
+    .signal-game canvas { height: calc(100% - 144px); margin-top: 86px; }
+}
