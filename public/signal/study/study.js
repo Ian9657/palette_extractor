@@ -1,5 +1,6 @@
 import * as T from './three.module.min.js';
 
+import {scarfTail} from './scarf.js';
 import {inkSurface, slosh} from './ink.js';
 
 const $=s=>document.querySelector(s), canvas=$('#stage');
@@ -8,11 +9,13 @@ renderer.setPixelRatio(Math.min(2,devicePixelRatio));
 const scene=new T.Scene(), camera=new T.OrthographicCamera(-50,50,50,-50,.1,500);
 camera.position.z=200;
 const doll=new T.Group();
+const body=new T.Group();
+doll.add(body);
 scene.add(doll);
 const mat=(color,roughness=.4,metalness=0)=>new T.MeshStandardMaterial({color,roughness,metalness});
 const cream=mat(0xf8f2e4,.32), dark=mat(0x182237,.32), cyan=mat(0x00dbea,.25),
     red=mat(0xde1535,.49), coral=mat(0xff4451), rubber=mat(0x101526,.65), steel=mat(0x71869b,.3,.48);
-function mesh(geo,material,x=0,y=0,z=0,parent=doll){
+function mesh(geo,material,x=0,y=0,z=0,parent=body){
     const object=new T.Mesh(geo,material);
     object.position.set(x,y,z);
     parent.add(object);
@@ -113,45 +116,36 @@ const liquids=wells.map(([x,y])=>{
     const liquid=inkSurface();
     liquid.material.envMap=wetStudio;
     liquid.position.set(x,y,0);
-    doll.add(liquid);
+    body.add(liquid);
     return liquid;
 });
-// Glossy inset eye and thumb mark.
-for(const [x,y,r] of [[16,-.4,4.45],[-12,-14,4.35]]){
-    ball(cream,x,y,8,r+.85,r+.85,1.04);
-    ball(rubber,x,y,8,r+.37,r+.37,1.28);
-    ball(mat(0x101626,.16),x,y,8.48,r,r,1.75);
-    if(x>0)ball(cream,x-1.25,y+1.36,10,.96,.96,.54);
-}
+// Only the right socket is alive. The lower black oval is the thumb mark.
+ball(cream,-12,-14,8,5.2,5.2,1.04);
+ball(rubber,-12,-14,8,4.72,4.72,1.28);
+ball(mat(0x101626,.16),-12,-14,8.48,4.35,4.35,1.75);
+const eye=new T.Group(), pupil=new T.Group();
+eye.position.set(16,-.4,8);
+body.add(eye);
+ball(cream,16,-.4,8,5.3,5.3,1.04);
+ball(rubber,0,0,.62,4.82,4.82,.96,eye);
+ball(cream,0,0,1,4.15,4.15,.94,eye);
+eye.add(pupil);
+ball(mat(0x0b1326,.17),0,0,0,3.14,3.14,1.06,pupil);
+ball(cream,-.94,1.06,.96,.76,.76,.32,pupil);
+ball(cream,.84,-.83,1,.29,.29,.16,pupil);
+pupil.position.z=1.8;
 // Articulated feet with two different soles.
 for(const side of [-1,1]){
     const x=side*6.9-2;
-    ball(rubber,x,-24,0,2.65,8,2.65);
-    ball(dark,x,-30,1,5.2,3.55,6.8);
-    ball(side<0?cyan:cream,x,-31.75,1.3,5.35,1.95,7);
-    ball(cream,x,-29.7,4.4,4.65,2.45,3.65);
+    ball(rubber,x,-24,0,2.65,8,2.65,doll);
+    ball(dark,x,-30,1,5.2,3.55,6.8,doll);
+    ball(side<0?cyan:cream,x,-31.75,1.3,5.35,1.95,7,doll);
+    ball(cream,x,-29.7,4.4,4.65,2.45,3.65,doll);
 }
-// The scarf is a curved textile strip with a rolled edge and two tails.
-function ribbon(points,width,material){
-    const curve=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
-    const path=curve.getPoints(64), vertices=[],indices=[];
-    path.forEach((p,i)=>{
-        const u=i/64;
-        for(let j=0;j<16;j++){
-            const a=j*Math.PI/8, t=Math.sin(a);
-            vertices.push(p.x,p.y+width*t*(1-.35*u),p.z+.72*Math.cos(a)+t*Math.sin(u*6)*1.7);
-            const k=i*16+j,n=i*16+(j+1)%16;
-            if(i)indices.push(k-16,n-16,k,k,n-16,n);
-        }
-    });
-    for(let j=1;j<15;j++)indices.push(1024,1024+j,1025+j);
-    const geo=new T.BufferGeometry();
-    geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
-    geo.setIndex(indices);geo.computeVertexNormals();material.side=T.DoubleSide;
-    mesh(geo,material);
-}
-ribbon([[-18,-7,-6],[-30,-8,-7],[-41,-12,-3],[-49,-10,0]],3.3,red);
-ribbon([[-21,-7,-4],[-32,-5,-3],[-44,-4,2],[-54,2,5]],4.05,coral);
+const tails=[
+    scarfTail(body,[[-18,-7,-6],[-30,-8,-7],[-41,-12,-3],[-49,-10,0]],3.3,red,.75),
+    scarfTail(body,[[-21,-7,-4],[-32,-5,-3],[-44,-4,2],[-54,2,5]],4.05,coral,0)
+];
 ball(red,-25,-7,-4,4.7,5.2,6);
 // Reverse-side screen print, oriented for the rear view.
 const decal=document.createElement('canvas');
@@ -213,11 +207,84 @@ inkButtons.forEach((btn,i)=>{
     };
 });
 slider.oninput=fill;
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+const gaze=new T.Vector2(), aim=new T.Vector2(), pointer=new T.Vector2();
+const eyeCentre=new T.Vector3();
+let moved=-Infinity, clock=0, blinkAt=2.1, lastTick=0, idleFrame, remainder=0;
+canvas.addEventListener('pointermove',e=>{
+    pointer.set(e.clientX,e.clientY);
+    moved=performance.now();
+});
+canvas.addEventListener('pointerleave',()=>{moved=-Infinity});
+function pose(now,dt){
+    // Only the upper body breathes. Shoes stay planted.
+    const breath=Math.sin(clock*2.45);
+    const look=Math.pow(Math.max(0,Math.sin(clock*.84-2.8)),6);
+    body.position.y=.54*breath+.42*look;
+    body.rotation.z=.014*Math.sin(clock*1.22)+.053*look;
+    const since=clock-blinkAt;
+    if(since>.21)blinkAt=clock+2.6+Math.random()*3;
+    const blink=since>=0&&since<.21?Math.sin(Math.PI*since/.21)**2:0;
+    eye.scale.y=1-.91*blink;
+    pupil.visible=blink<.82;
+    if(now-moved<2500){
+        const rect=canvas.getBoundingClientRect();
+        eye.getWorldPosition(eyeCentre).project(camera);
+        const x=rect.left+rect.width*(1+eyeCentre.x)/2;
+        const y=rect.top+rect.height*(1-eyeCentre.y)/2;
+        aim.set(pointer.x-x,y-pointer.y).multiplyScalar(1/Math.min(115,rect.width*.24)).clampLength(0,1);
+    }else{
+        aim.set(-.85*look,.43*look+.08*breath);
+    }
+    gaze.lerp(aim,1-Math.exp(-12*dt));
+    pupil.position.set(1.06*gaze.x,1.06*gaze.y,1.82-.09*gaze.lengthSq());
+}
+function idle(now){
+    idleFrame=requestAnimationFrame(idle);
+    if(now-lastTick<1000/32)return;
+    const dt=Math.min(.1,(now-lastTick)/1000);
+    lastTick=now;
+    remainder+=dt;
+    const step=1/90;
+    while(remainder>=step){
+        clock+=step;
+        for(const tail of tails)tail.step(clock,step);
+        remainder-=step;
+    }
+    for(const tail of tails)tail.shape(clock);
+    pose(now,dt);
+    draw();
+}
+function syncMotion(){
+    cancelAnimationFrame(idleFrame);
+    if(document.hidden)return;
+    if(reduced.matches){
+        body.position.y=body.rotation.z=0;
+        pupil.position.set(0,0,1.82);pupil.visible=true;eye.scale.y=1;
+        for(const tail of tails)tail.reset();
+        render();
+    }else{
+        lastTick=performance.now();
+        idleFrame=requestAnimationFrame(idle);
+    }
+}
+reduced.addEventListener('change',syncMotion);
+document.addEventListener('visibilitychange',syncMotion);
 let lastYaw=yaw,lastPitch=pitch;
 function render(){
     if(level&&(lastYaw!==yaw||lastPitch!==pitch))impulse(yaw-lastYaw,pitch-lastPitch);
+    if(!reduced.matches&&(lastYaw!==yaw||lastPitch!==pitch)){
+        const dx=T.MathUtils.clamp(yaw-lastYaw,-.45,.45);
+        const dy=T.MathUtils.clamp(pitch-lastPitch,-.45,.45);
+        for(const tail of tails)tail.turn(dx,dy);
+    }
     lastYaw=yaw;lastPitch=pitch;
     doll.rotation.set(pitch,yaw,0,'XYZ');
+    // The idle loop also paints ink and camera updates. Avoid redundant GPU
+    // passes when a turn, a liquid rebound and a blink happen together.
+    if(reduced.matches||!idleFrame)draw();
+}
+function draw(){
     const unit=canvas.clientHeight/(2*camera.top);
     // Leave room for the asymmetric scarf on narrow screens.
     doll.position.x=canvas.clientWidth<760 ? 10*Math.cos(yaw) : 0;
@@ -244,6 +311,7 @@ function angle(i){
     cancelAnimationFrame(frame);mark(views,i);
     target=[0,Math.PI/4,Math.PI/2,Math.PI][i];
     yaw=target+Math.atan2(Math.sin(yaw-target),Math.cos(yaw-target));
+    lastYaw=yaw;
     const from=yaw,tilt=pitch,start=performance.now();
     function turn(now){
         const t=matchMedia('(prefers-reduced-motion:reduce)').matches?1:Math.min(1,(now-start)/430);
@@ -272,4 +340,4 @@ canvas.onkeydown=e=>{
     rotate(yaw+.15*((e.key==='ArrowRight')-(e.key==='ArrowLeft')),pitch+.15*((e.key==='ArrowDown')-(e.key==='ArrowUp')));
 };
 new ResizeObserver(resize).observe(canvas);
-resize();fill();
+resize();fill();syncMotion();
