@@ -1,5 +1,6 @@
 import * as T from './three.module.min.js';
 
+import {dashStudy} from './dash.js';
 import {runningShoes} from './shoes.js';
 import {scarfTail} from './scarf.js';
 import {inkSurface, slosh} from './ink.js';
@@ -135,7 +136,7 @@ ball(mat(0x0b1326,.17),0,0,0,3.14,3.14,1.06,pupil);
 ball(cream,-.94,1.06,.96,.76,.76,.32,pupil);
 ball(cream,.84,-.83,1,.29,.29,.16,pupil);
 pupil.position.z=1.8;
-runningShoes(doll,{cream,dark,rubber,cyan,coral});
+const feet=runningShoes(doll,{cream,rubber});
 const tails=[
     scarfTail(body,[[-18,-7,-6],[-30,-8,-7],[-41,-12,-3],[-49,-10,0]],3.3,red,.75),
     scarfTail(body,[[-21,-7,-4],[-32,-5,-3],[-44,-4,2],[-54,2,5]],4.05,coral,0)
@@ -233,12 +234,36 @@ function pose(now,dt){
     gaze.lerp(aim,1-Math.exp(-12*dt));
     pupil.position.set(1.06*gaze.x,1.06*gaze.y,1.82-.09*gaze.lengthSq());
 }
+const dash=dashStudy(canvas,doll,body,feet,dx=>{
+    for(const tail of tails)tail.turn(dx,.25);
+    if(level)impulse(dx,.18);
+});
+let action=null;
+function endDash(){
+    if(!dash.active)return;
+    dash.stop();action=null;render();
+}
+function toggleDash(){
+    if(reduced.matches)return;
+    if(dash.active)return endDash();
+    cancelAnimationFrame(frame);
+    dash.begin(yaw);
+}
+dash.button.onclick=()=>{toggleDash();canvas.focus({preventScroll:true})};
+window.addEventListener('keydown',e=>{
+    if(e.code==='Escape')endDash();
+    if(reduced.matches||e.code!=='Space'||e.target.closest('button,input'))return;
+    e.preventDefault();
+    if(!e.repeat)toggleDash();
+});
 function idle(now){
     idleFrame=requestAnimationFrame(idle);
-    if(now-lastTick<1000/32)return;
+    if(!dash.active&&now-lastTick<1000/32)return;
     const dt=Math.min(.1,(now-lastTick)/1000);
     lastTick=now;
-    remainder+=dt;
+    action=dash.sample(now);
+    const rate=action?.[7]??1;
+    remainder+=dt*rate;
     const step=1/90;
     while(remainder>=step){
         clock+=step;
@@ -251,6 +276,7 @@ function idle(now){
 }
 function syncMotion(){
     cancelAnimationFrame(idleFrame);
+    endDash();
     if(document.hidden)return;
     if(reduced.matches){
         body.position.y=body.rotation.z=0;
@@ -282,11 +308,14 @@ function draw(){
     const unit=canvas.clientHeight/(2*camera.top);
     // Leave room for the asymmetric scarf on narrow screens.
     doll.position.x=canvas.clientWidth<760 ? 10*Math.cos(yaw) : 0;
+    doll.rotation.set(pitch,yaw,0,'XYZ');
+    if(action)dash.apply(action,camera,pitch);
     ground.style.left=(canvas.clientWidth/2+doll.position.x*unit)+'px';
     ground.style.width=unit*(24+Math.abs(Math.cos(yaw))*17)+'px';
     ground.style.top='calc(50% + '+33.7*unit+'px)';
     ground.style.opacity=Math.max(0,1-Math.abs(pitch)*1.4);
     renderer.render(scene,camera);
+    if(action)return dash.trail(sources[source],camera);
     const w=mini.clientWidth,h=mini.clientHeight;
     if(mini.width!==w*2||mini.height!==h*2){mini.width=w*2;mini.height=h*2}
     else preview.clearRect(0,0,mini.width,mini.height);
@@ -302,6 +331,7 @@ function resize(){
     camera.updateProjectionMatrix();render();
 }
 function angle(i){
+    endDash();
     cancelAnimationFrame(frame);mark(views,i);
     target=[0,Math.PI/4,Math.PI/2,Math.PI][i];
     yaw=target+Math.atan2(Math.sin(yaw-target),Math.cos(yaw-target));
@@ -318,6 +348,7 @@ function angle(i){
 views.forEach((b,i)=>b.onclick=()=>angle(i));
 canvas.ondblclick=()=>angle(1);
 canvas.onpointerdown=e=>{
+    endDash();
     cancelAnimationFrame(frame);
     canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch];
 };
@@ -330,7 +361,7 @@ canvas.onpointermove=e=>{
 };
 canvas.onkeydown=e=>{
     if(!e.key.startsWith('Arrow'))return;
-    e.preventDefault();cancelAnimationFrame(frame);
+    endDash();e.preventDefault();cancelAnimationFrame(frame);
     rotate(yaw+.15*((e.key==='ArrowRight')-(e.key==='ArrowLeft')),pitch+.15*((e.key==='ArrowDown')-(e.key==='ArrowUp')));
 };
 new ResizeObserver(resize).observe(canvas);
