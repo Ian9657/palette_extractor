@@ -114,7 +114,10 @@ function makeLedge([z,l,r,a,b,points],id){
 const shortcut=jelly&&window.jellyShortcut?makeLedge(window.jellyShortcut,4):null;
 let anchor;
 function atFork(){return shortcut&&(checkpoint===2||anchor===shortcut)}
-function supports(){return atFork()?[...ledges,shortcut]:ledges}
+function supports(){
+  const route=atFork()?[...ledges,shortcut]:ledges;
+  return imprint?[...route,imprint]:route;
+}
 const hazards=jelly?(window.jellyNoise||[]).map(n=>({...n,y:n.y+dy,spent:false})):[];
 let link=null,knock=0;
 // Only the upcoming landing exchanges ink. The player's current support
@@ -181,6 +184,20 @@ const drops=jelly?[2,4,5].map((id,i)=>{
   const s=ledges[id], z=[2,1,0][i];
   return {x:(s.l+s.r)/2+[-45,-56,48][i],y:s.y((s.l+s.r)/2)-[64,132,131][i],z,taken:false};
 }):[];
+// The fork can reprint its own contour beneath the missed middle ink.
+// Keep it separate from the rotating route, but share landing five's exit.
+let missedInk=false,imprint=null;
+function canPrint(){
+  return missedInk&&!imprint&&!drops[1].taken&&anchor===ledges[2];
+}
+function printRim(){
+  const source=ledges[2],ink=drops[1],centre=ink.x;
+  const height=source.y(mid(source));
+  imprint={id:4,z:ink.z,centre,l:centre-34,r:centre+34,
+    y:x=>ink.y+52+(source.y(mid(source)+(x-centre)*.7)-height)*.5};
+  spark(centre,imprint.y(centre),ink.z,layers[ink.z].ink,20);
+  tone(380,1140,.36);
+}
 const photo=session?.reference||new Image();
 if(jelly&&!session)photo.src='../samples/jellyfish.jpg';
 const complete=()=>jelly&&drops.every(d=>d.taken);
@@ -195,6 +212,7 @@ const keys=new Set();
 let p,checkpoint,won,clock=0,view=0,cam=-335,camZ=0,lift=0,turn=0,viewSpeed=0,flash=0,trail=[],falls=0;
 const mid=s=>s.centre;
 function restart(){
+  missedInk=false;imprint=null;
   link=null;
   for(const [id,pair] of junctions){
     ledges[id]=pair[0];pair[1].grow(0);
@@ -276,6 +294,7 @@ function update(real){
   turn+=(crossing-turn)*(1-Math.exp(-real*(crossing?6:8)));
   lift+=(clamp(146-p.y,0,160)-lift)*(1-Math.exp(-real*9));
   if(jelly){
+    if(p.floor&&canPrint()&&looking()&&view>.65)printRim();
     advanceLink(dt);
     advanceJunction(dt);
     if(complete())reveal=Math.min(1,reveal+dt*1.6);
@@ -330,6 +349,7 @@ function update(real){
       spark(p.x,s.y(p.x),s.z,layers[s.z].ink,10);
     }
     p.departed=null;p.floor=s;p.y=s.y(p.x);p.vy=0;p.coyote=jelly?.15:.1;
+    if(s===shortcut&&!drops[1].taken)missedInk=true;
     anchor=s;connect(s.id);
     checkpoint=s.id;flash=.6;won=s.id===ledges.length-1;
     tone(160,won?1400:280+s.id*48,won?.7:.13);
@@ -537,6 +557,9 @@ function drawNoise(){
   }
 }
 function drawRims(z,distance,ink){
+    if(imprint&&z===imprint.z){
+      c.save();drawContour(imprint,ink,checkpoint===2||anchor===imprint);c.restore();
+    }
     if(atFork()&&z===shortcut.z){
       c.save();
       const aiming=p.target===z||anchor===shortcut;
@@ -653,19 +676,22 @@ function forkCue(foot){
   if(!p.floor||!atFork()||won)return;
   const returning=anchor===shortcut;
   if(returning&&drops[1].taken)return;
+  const printing=canPrint(),printed=imprint&&!returning&&!drops[1].taken;
   const side=view>.5;
-  const target=returning?drops[1]:shortcut;
-  const x=mid(shortcut);
-  const mark=!side?foot:returning?point(target.x,target.y,target.z):point(x,target.y(x),target.z);
+  const target=returning||printing?ledges[2]:printed?imprint:shortcut;
+  const x=mid(target);
+  const mark=side||printed?point(x,target.y(x),target.z):foot;
   const col=layers[target.z].ink;
-  const text=side?(returning?'中景 · 可折返':'近景 · 金色捷径'):(returning?'按住 Shift 找漏掉的墨滴':'按住 Shift 看岔路');
+  const text=printed?'中景 · 新印迹':printing?'按住 Shift 叠印':
+    side?(returning?'回到橙色岔路':'近景 · 金色捷径'):(returning?'按住 Shift 找回程':'按住 Shift 看岔路');
   c.save();
   c.globalAlpha=Math.abs(view*2-1);
   c.font='600 16px "IBM Plex Mono"';
   const width=Math.ceil(c.measureText(text).width)+24;
-  const end=Math.max(left+width+12,mark.x-(side?50:76));
+  const onRight=side&&printed;
+  const end=onRight?mark.x+50+width:Math.max(left+width+12,mark.x-(side?50:76));
   const y=mark.y-(side&&!returning?12:52);
-  line(end,y,mark.x-(side?24:28),mark.y-(side&&!returning?0:26),col,2);
+  line(onRight?end-width:end,y,mark.x+(onRight?24:side?-24:-28),mark.y-(side&&!returning?0:26),col,2);
   box(end-width,y-17,width,34,dark);
   box(end-width,y-17,3,34,col);
   label(text,end-width+12,y+5,16,col);
@@ -681,7 +707,7 @@ function draw(){
   const ink=layers[p.target].ink;
   if(next){
     const tutorial=!jelly||checkpoint<2;
-    if(shortcut&&checkpoint===2&&p.floor&&view>.1){
+    if(shortcut&&checkpoint===2&&p.floor&&view>.1&&!canPrint()&&(!imprint||drops[1].taken)){
       // Mark the optional edge independently of the rotating main landing.
       const x=mid(shortcut),dest=point(x,shortcut.y(x),shortcut.z);
       const col=layers[shortcut.z].ink;
@@ -740,8 +766,11 @@ function draw(){
   }
   if(jelly&&!won){
     if(!p.floor)hint.textContent=p.shifted?'已换层 · 松开方向键刹车':'空中可再按一次 W / S 换层';
+    else if(canPrint())hint.textContent='脚下的颜色和墨滴相同 · 按住 Shift 试试叠印';
+    else if(checkpoint===2&&imprint&&!drops[1].taken)hint.textContent='橙墨下方多了一道印迹 · 松开 Shift 后仍可同层跳过去';
+    else if(anchor===imprint)hint.textContent='已落在新印迹上 · 侧看下一处落点';
     else if(checkpoint===2&&shortcut)hint.textContent=looking()?'近景金色边缘可抄近路 · 松开 Shift 后主路继续轮换':'按住 Shift 找近景的金色捷径，或沿亮边前进';
-    else if(anchor===shortcut&&!drops[1].taken)hint.textContent='橙墨留在中景 · 可用 W + A 回到岔路，或继续前进';
+    else if(anchor===shortcut&&!drops[1].taken)hint.textContent=looking()?'中景岔路能再印一次 · W + A 折返，或继续前进':'漏掉的橙墨和岔路同色 · 侧看找回程，或继续前进';
     else if(anchor===shortcut)hint.textContent='已上近景捷径 · 按住 Shift 锁定下一块亮边';
     else if(complete()&&!junctions.has(checkpoint+1))hint.textContent='三色收齐 · 水母原色已恢复';
     else if(!jumps)hint.textContent='W + D 起跳 · 收集三滴油墨还原照片，或直接冲顶';
