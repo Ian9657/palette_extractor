@@ -34,6 +34,7 @@ dialog.signal-game {
     cursor: pointer;
     touch-action: none;
 }
+.signal-game .game-bar { justify-content: flex-end; }
 .signal-game #hint { color: #fff58d; margin-right: auto; border: none; cursor: default; }
 .signal-game button:is(:focus-visible,:hover,:active):enabled { color: #07122a; background: #5ee8ff; }
 .signal-game .game-pad { display: none; }

@@ -60,7 +60,6 @@ function line(x,y,u,v,color,width=1){
   c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.strokeStyle=color;c.lineWidth=width;c.stroke();
 }
 function glow(color,r){c.shadowBlur=r;c.shadowColor=color}
-function cross(x,y,col){line(x-8,y,x+8,y,col,2);line(x,y-8,x,y+8,col,2)}
 const red='#ff586d';
 const jelly=session?session.scene==='jelly':Boolean(window.jellyRoute);
 // Shift the baked rims by the difference between the demo and proof crops.
@@ -440,7 +439,6 @@ function city(){
     if(jelly)c.globalAlpha=(z===2?.45:.96)-Math.min(1,distance)*(.16+.23*view);
     for(const file of files)c.drawImage(textures[file],0,0);
     c.globalAlpha=1;
-    if(!jelly)drawRims(z,distance,ink);
     c.restore();
   }
   if(reveal&&(session||photo.naturalWidth)){
@@ -448,61 +446,64 @@ function city(){
     c.save();world(p.z);c.globalAlpha=reveal*(1-view)*.84;
     if(session)c.drawImage(photo,0,0,1280,720);else c.drawImage(photo,0,-83,1280,960);c.restore();
   }
-  // A closer ink may cover a far rim. Keep its collision line visible.
-  if(jelly)for(let z=2;z>=0;z--){
-    c.save();world(z);
-    drawRims(z,Math.abs(p.z-z),layers[z].ink);
-    c.restore();
-  }
 }
-function drawContour(s,ink,active){
-  const color=colors[2-s.z],standing=s===p.floor;
-  // A tapered lip of the source ink. Fade into the photo instead of
-  // outlining the collision path, and expose its thickness in side view.
-  const lip=new Path2D(),edge=new Path2D();
-  lip.moveTo(s.l,s.y(s.l));edge.moveTo(s.l,s.y(s.l));
-  for(let x=s.l+1;x<s.r;x++){
-    lip.lineTo(x,s.y(x));edge.lineTo(x,s.y(x));
+// Sample the same contour used by collision, then add the printed face
+// below it in screen pixels so a turned plate still has a readable edge.
+function printEdge(s,active){
+  const standing=s===p.floor,lit=standing||active;
+  const ink=layers[s.z].ink,pigment=colors[2-s.z],m=matrix(s.z);
+  const length=s.r-s.l;
+  const at=t=>{
+    const x=s.l+length*t;
+    return {x:m.a*x+m.e,y:m.b*x+m.d*s.y(x)+m.f};
+  };
+  const a=at(0),b=at(1),steps=Math.ceil(length);
+  const edge=new Path2D();
+  edge.moveTo(a.x,a.y);
+  for(let i=1;i<=steps;i++){
+    const v=at(i/steps);edge.lineTo(v.x,v.y);
   }
-  lip.lineTo(s.r,s.y(s.r));edge.lineTo(s.r,s.y(s.r));
-  for(let x=s.r;x>s.l;x--){
-    const t=(x-s.l)/(s.r-s.l);
-    lip.lineTo(x,s.y(x)+(8+6*view)*Math.sin(Math.PI*t)**.66);
+  const face=new Path2D(edge);
+  const thickness=standing?11+view*3:active?9:5;
+  for(let i=steps;i>=0;i--){
+    const t=i/steps,v=at(t);
+    face.lineTo(v.x,v.y+thickness*Math.sin(Math.PI*t)**.52);
   }
-  const shade=c.createLinearGradient(s.l,0,s.r,0);
-  shade.addColorStop(0,color+'20');shade.addColorStop(.32,color);
-  shade.addColorStop(.72,color);shade.addColorStop(1,color+'20');
-  c.fillStyle=shade;c.fill(lip);
-  c.save();c.clip(lip);
-  c.strokeStyle='#07132b85';c.lineWidth=5;c.translate(0,4+3*view);c.stroke(edge);
+  face.closePath();
+  c.save();
+  c.globalAlpha=lit?1:(!jelly&&s.id>checkpoint?.15:.35);
+  c.lineJoin='round';
+  c.fillStyle=dark;c.fill(face);
+  c.save();c.clip(face);
+  const dye=c.createLinearGradient(a.x,0,b.x,0);
+  dye.addColorStop(0,pigment+'44');dye.addColorStop(.48,pigment);dye.addColorStop(1,pigment+'44');
+  c.fillStyle=dye;c.fill(face);
+  for(let x=a.x+2;x<b.x;x+=4){
+    const v=at((x-a.x)/(b.x-a.x));
+    for(let j=0;j<3;j++)dot(x+2*(j%2),v.y+4+j*3,.65+.26*j,'#07122b99');
+  }
   c.restore();
-  const silk=c.createLinearGradient(s.l,0,s.r,0);
-  silk.addColorStop(0,ink+'00');silk.addColorStop(.13,ink);
-  silk.addColorStop(.5,active||standing?white:ink);
-  silk.addColorStop(.87,ink);silk.addColorStop(1,ink+'00');
-  c.lineJoin='round';c.strokeStyle=silk;
-  c.lineWidth=active?2.8:standing?2.2:1.6;
-  glow(color,active?7:3);c.stroke(edge);glow(color,0);
-  if(active){
-    // A shallow pool of reflected light stays attached to the contour
-    // even when the side camera compresses it to a few pixels.
-    const reflection=new Path2D(edge);
-    for(let u=s.r;u>s.l;u--){
-      const f=(u-s.l)/(s.r-s.l);
-      reflection.lineTo(u,s.y(u)-22*Math.sin(f*Math.PI));
+  c.strokeStyle='#061027d9';c.lineWidth=lit?6:3;c.stroke(edge);
+  c.strokeStyle=ink;c.lineWidth=lit?3:1.5;
+  glow(ink,lit?6:0);c.stroke(edge);
+  if(lit){
+    // Still scenes retain a fixed glint. Landing light spreads along the rim.
+    const v=standing?at(clamp((p.x-s.l)/length,0,1)):at(still?.5:.5-.38*Math.cos(clock*3));
+    const radius=standing?16+(still?0:flash*32):13;
+    const shine=c.createRadialGradient(v.x,v.y,0,v.x,v.y,radius);
+    shine.addColorStop(0,white);shine.addColorStop(1,'#ffffff00');
+    c.strokeStyle=shine;c.lineWidth=4;c.stroke(edge);
+    if(active){
+      c.fillStyle=shine;c.fillRect(v.x-radius,v.y-radius,2*radius,2*radius);
     }
-    const centre=mid(s),height=s.y(centre);
-    const halo=c.createRadialGradient(centre,height,0,centre,height,22);
-    halo.addColorStop(0,'#fffff9a8');halo.addColorStop(.45,ink+'55');halo.addColorStop(1,ink+'00');
-    c.fillStyle=halo;c.fill(reflection);
-    // A small glint travels along the real contact edge.
-    const t=still?.5:.5-.39*Math.cos(4*clock);
-    const x=s.l+(s.r-s.l)*t;
-    const light=c.createRadialGradient(x,s.y(x),0,x,s.y(x),9);
-    light.addColorStop(0,white);light.addColorStop(1,'#ffffff00');
-    c.strokeStyle=light;c.lineWidth=3.4;c.stroke(edge);
-    c.fillStyle=light;c.fillRect(x-9,s.y(x)-7,18,10);
   }
+  c.restore();
+}
+function drawSteps(next){
+  const visible=supports();
+  for(const s of visible)if(s!==p.floor&&s!==next)printEdge(s,false);
+  if(next&&visible.includes(next))printEdge(next,true);
+  if(p.floor)printEdge(p.floor,false);
 }
 function drawLink(){
   if(!link)return;
@@ -561,20 +562,6 @@ function drawNoise(){
     c.restore();
   }
 }
-function drawRims(z,distance,ink){
-    for(const s of supports())if(s.z===z){
-      const active=s===route[checkpoint+1];
-      c.globalAlpha=active?1:1-.36*clamp(distance,0,1);
-      const col=(!jelly&&!s.id)||(jelly&&active)?white:ink;
-      if(jelly){
-        c.save();
-        drawContour(s,ink,active);c.restore();continue;
-      }
-      line(s.l,s.y(s.l),s.r,s.y(s.r),dark,10);
-      glow(ink,active?16:5);line(s.l,s.y(s.l),s.r,s.y(s.r),col,5);glow(col,0);
-      for(const x of [s.l,s.r])box(x-2,s.y(x)-5,4,10,col);
-    }
-}
 // Palette silhouette and paint wells from the site's icon.svg.
 const paletteShape=new Path2D('M31 5C47 5 60 15 60 29C60 39 53 44 46 42C41 40.5 37.5 43.5 39 49C40.5 55 36.5 59 29 58.5C15 57.5 4 46 4 31C4 16 15.5 5 31 5Z');
 function dot(x,y,r,color){
@@ -631,11 +618,21 @@ function drawDrops(){
     box(v.x,v.y,a.life*17,3,a.col);
   }
 }
-function runner(){
+function runner(size){
   const m=matrix(p.z),s=p.floor;
-  const l=s&&Math.max(s.l,p.x-12),r=s&&Math.min(s.r,p.x+12);
-  const slope=s?clamp((m.b+m.d*(s.y(r)-s.y(l))/(r-l))/m.a,-.66,.66):0;
-  if(!actor?.draw(c,p,clock,view,flash,drops,slope))paletteRunner();
+  // Measure the ground under each shoe in the actor's own coordinate system.
+  const scale=size*.87;
+  const ground=dx=>{
+    const x=clamp(p.x+dx*scale/m.a,s.l,s.r);
+    return (m.b*(x-p.x)+m.d*(s.y(x)-p.y))/scale;
+  };
+  if(s){
+    const angle=Math.atan((ground(9)-ground(-9))/18);
+    c.save();c.translate(p.x,p.y);c.rotate(angle);
+    c.beginPath();c.ellipse(0,1,Math.min(14,m.a*(s.r-s.l)/size/2),2.3,0,0,2*Math.PI);
+    c.fillStyle='#05091ba8';c.fill();c.restore();
+  }
+  if(!actor?.draw(c,p,clock,view,flash,drops,s?ground:null))paletteRunner();
 }
 function depthGuide(){
   if(view<=.72)return;
@@ -647,36 +644,6 @@ function depthGuide(){
     box(x,y,width,3,ink);
     label('0'+(i+1)+' '+name+(here?' ·你':''),x+10,y+24,18,here?dark:ink);
   });
-  c.restore();
-}
-// Stroke the actual support in screen pixels so its ends survive side foreshortening.
-function highlightRim(rim,standing){
-  const m=matrix(rim.z),edge=new Path2D(),ink=layers[rim.z].ink;
-  const at=x=>new DOMPoint(x,rim.y(x)).matrixTransform(m);
-  const a=at(rim.l),b=at(rim.r);
-  edge.moveTo(a.x,a.y);
-  for(let x=rim.l+2;x<rim.r;x+=2){
-    const v=at(x);edge.lineTo(v.x,v.y);
-  }
-  edge.lineTo(b.x,b.y);
-  c.save();c.lineCap='round';c.lineJoin='round';
-  c.globalAlpha=standing?1:view;
-  if(standing){
-    // Keep the lower lit edge visible beneath the shoes as the plates turn.
-    c.save();c.translate(0,4+5*view);
-    c.strokeStyle=dark;c.lineWidth=12;c.stroke(edge);
-    glow(ink,10);c.strokeStyle=ink;c.lineWidth=7;c.stroke(edge);
-    c.strokeStyle=white;c.lineWidth=2;c.stroke(edge);
-    c.restore();
-  }
-  c.strokeStyle=dark;c.lineWidth=standing?9:7;c.stroke(edge);
-  glow(ink,standing?9:5);
-  c.strokeStyle=ink;c.lineWidth=standing?6:4;c.stroke(edge);
-  glow(ink,0);c.strokeStyle=white;c.lineWidth=standing?3:1.5;c.stroke(edge);
-  if(standing)for(const v of [a,b]){
-    line(v.x,v.y,v.x,v.y+4+5*view,ink,4);
-    dot(v.x,v.y,2,white);
-  }
   c.restore();
 }
 // The first ordinary jump demonstrates the same solid-to-hollow transfer
@@ -727,15 +694,18 @@ function printClues(){
     b.y-=62*(1-view);
   }
   if(t<1){
-    c.save();c.globalAlpha=pulse;c.setLineDash([5,4]);
-    c.lineDashOffset=still?0:-clock*18;
-    const ghost=new Path2D();
-    for(let x=dest.l;x<=dest.r;x+=2){
-      const v=point(x,dest.y(x),dest.z);
-      ghost.lineTo(v.x,v.y);
+    // An empty print has no solid edge. The dots recede as the ink arrives.
+    c.save();c.globalAlpha=pulse*(1-t);
+    const m=matrix(dest.z),width=dest.r-dest.l;
+    const count=Math.max(5,Math.ceil(width*m.a/5));
+    for(let i=0;i<=count;i++){
+      const f=i/count,x=dest.l+width*f;
+      const u=m.a*x+m.e,v=m.b*x+m.d*dest.y(x)+m.f;
+      dot(u,v,2.2,dark);dot(u,v,1.25,ink);
+      if(f>.12&&f<.88)dot(u+2,v+4,1,ink);
+      if(f>.28&&f<.72)dot(u,v+8,.7,ink);
     }
-    c.strokeStyle=dark;c.lineWidth=6;c.stroke(ghost);
-    c.strokeStyle=ink;c.lineWidth=3;c.stroke(ghost);c.restore();
+    c.restore();
   }
   if(start===null||still||clock-start<1.35){
     stamp(a,ink,1,pulse);
@@ -787,57 +757,48 @@ function shortcutLight(){
   }
   c.restore();
 }
-function cityLesson(rim){
-  const far=rim.z>anchor.z;
-  const keys=far?'W':'S';
-  const move=far?'跳到更远的一层':'跳到更近的一层';
-  if(p.retry)return {rim,keys,move,tip:far?'亮边在更远的那层，试试 W。':'亮边离屏幕更近，试试 S。'};
-  if(checkpoint===0)return {rim,keys,move:'欢迎来到霓虹城！',tip:'按 W，跳到照片里更远的那层。'};
-  const tip=[
-    null,
-    '这座城有三层，再往远处跳一次。',
-    '现在你在最远层。按 S，朝屏幕跳回来。',
-    p.walked?'走到边缘也没事。按 S 继续。':'试试 A 向左、D 向右，也可以直接跳。',
-    '抬头看，下一块招牌在后面。',
-    '最后一跳，回到眼前的招牌。'
-  ][checkpoint];
-  return {rim,keys,move,tip};
-}
-function lessonFor(next){
-  if(!jelly)return cityLesson(next);
-  const rim=next;
-  if(needsView(checkpoint))return {rim,keys:'Shift',move:'按住，侧着看',tip:checkpoint===2?'咦，金光藏在哪一层？':'换个角度，找找下一道亮边。'};
-  const tip=[
-    '踩一下调色盘，看那边！',
-    '印好了，跳上去吧！',
-    '找到啦！跳向金色箭头。',
-    '回去踩一下刚才的调色盘吧。',
-    drops[1]?.taken?'新台阶出来啦！':'新台阶印好了，顺手接住橙墨吧。',
-    '亮边在这儿，慢慢来。',
-    complete()?'三色齐了，快到啦！':'再往上一点就到啦！',
-    '最后一跳，伞顶见！'
-  ][checkpoint]||'跟着亮边走吧。';
+function lessonFor(rim){
   const d=rim.z-anchor.z,dx=mid(rim)-p.x;
-  const keys=(d>0?'W':d<0?'S':'空格')+(Math.abs(dx)<24?'':dx>0?' + D':' + A');
-  const move=d>0?'跳到离你更远的一层':d<0?'跳到离你更近的一层':'在同一层起跳';
-  return {keys,move,tip,rim};
+  const jump=d>0?'W':d<0?'S':'空格';
+  const keys=jump+(!jelly||Math.abs(dx)<24?'':dx>0?' + D':' + A');
+  if(!jelly){
+    if(p.retry)return {keys,move:d>0?'亮边在更远的一层':'亮边在更近的一层'};
+    return [
+      {keys,move:'欢迎来到霓虹城！',tip:'按 W，跳向照片深处的招牌。'},
+      {keys,move:'再跳一层，就到远景了'},
+      {keys,move:'跳回中景',tip:'按 S，朝屏幕这边跳一层。'},
+      {keys,move:'跳到近景',tip:p.walked?'走到边缘会自动停下。':'也可以试试 A 向左、D 向右。'},
+      {keys,move:'跳上后方的招牌'},
+      {keys,move:'最后一跳，落在金色招牌上'}
+    ][checkpoint];
+  }
+  if(needsView(checkpoint))return {keys:'Shift',move:checkpoint===2?'按住侧看，找金色箭头':'按住侧看，找下一道亮边'};
+  const move=[
+    '踩实心调色盘','跳上新印出的台阶','跳向金色箭头','回踩刚才的调色盘',
+    drops[1].taken?'跳上新台阶':'跳上新台阶，接住橙墨','跳到近景的亮边','跳向中景','最后一跳，登上伞顶'
+  ][checkpoint];
+  return {keys,move,tip:checkpoint===0?'留意空心调色盘的变化。':null};
 }
-function coach(foot,next){
+function coach(foot,rim){
   if(!p.floor||view>.05&&view<.95)return;
-  const {keys,move,tip,rim}=lessonFor(next);
-  const message=keys+'  '+move+'。'+tip;
+  const {keys,move,tip}=lessonFor(rim);
+  const message=[keys,move,tip].filter(Boolean).join('  ');
   if(hint.textContent!==message)hint.textContent=message;
   const start=checkpoint===1?lessonAt:checkpoint===4?printedAt:null;
   if(!still&&start!==null&&clock-start<.55)return;
   const paper='#fff7df',accent=layers[rim.z].ink;
+  c.save();c.font='600 17px "IBM Plex Mono"';
+  const cap=Math.ceil(c.measureText(keys).width)+26;
+  c.font='600 18px "IBM Plex Mono"';
+  const w=Math.ceil(Math.max(38+cap+c.measureText(move).width,tip?300:0)),h=tip?78:50;
+  c.restore();
   if(view>.95){
-    // Dock the lesson above the inspection area, clear of all three plates.
     c.save();c.translate(left+26,topEdge+61);
-    box(0,0,94,27,accent);label(keys,9,20,16,dark);
-    box(94,0,538,27,dark);label(move+'  ·  '+tip,104,20,16,paper);
+    box(0,0,cap,27,accent);label(keys,13,20,16,dark);
+    const action=!jelly&&!checkpoint?'跳向更远的招牌':move;
+    box(cap,0,w-cap,27,dark);label(action,cap+12,20,16,paper);
     c.restore();return;
   }
-  const w=326,h=82;
   // Choose the nearest free space above the head, moving sideways near the HUD.
   const obstacles=[rim,...drops.filter(d=>!d.taken),...hazards.filter(n=>!n.spent)];
   if(shortcut&&checkpoint===3)obstacles.push(blank);
@@ -846,6 +807,7 @@ function coach(foot,next){
     const mark=point(mid(blank),blank.y(mid(blank)),blank.z);
     spots.push({x:mark.x+88*(1-view),y:mark.y+28-62*(1-view)});
   }
+  for(const x of [rim.l,rim.r])spots.push(point(x,rim.y(x),rim.z));
   const head=foot.y-76;
   let best=Infinity,x,y,side;
   function consider(u,v,cost,dir=0){
@@ -866,23 +828,23 @@ function coach(foot,next){
   const tail=clamp(foot.x-x,24,w-24);
   const frame=new Path2D();
   frame.moveTo(0,0);frame.lineTo(w-13,0);frame.lineTo(w,13);
-  if(side===-1){frame.lineTo(w,37);frame.lineTo(w+17,54);frame.lineTo(w,56)}
+  if(side===-1){frame.lineTo(w,h/2-8);frame.lineTo(w+17,h/2+6);frame.lineTo(w,h/2+9)}
   frame.lineTo(w,h);
   if(!side){
     frame.lineTo(tail+12,h);frame.lineTo(clamp(foot.x-x,-8,w+8),h+13);frame.lineTo(tail-10,h);
   }
   frame.lineTo(0,h);
-  if(side===1){frame.lineTo(0,56);frame.lineTo(-17,54);frame.lineTo(0,37)}
+  if(side===1){frame.lineTo(0,h/2+9);frame.lineTo(-17,h/2+6);frame.lineTo(0,h/2-8)}
   frame.closePath();
   c.save();c.translate(4,4);c.fillStyle=accent;c.fill(frame);c.restore();
   c.strokeStyle=dark;c.lineWidth=4;c.stroke(frame);c.fillStyle=paper;c.fill(frame);
-  box(12,10,92,30,dark);label(keys,20,31,17,accent);
-  label(move,115,32,18,dark);
-  c.font='600 16px "IBM Plex Mono"';c.fillStyle='#283143';c.fillText(tip,14,67,w-26);
+  box(10,10,cap,30,dark);label(keys,23,31,17,accent);
+  label(move,cap+21,32,18,dark);
+  c.font='600 16px "IBM Plex Mono"';c.fillStyle='#283143';if(tip)c.fillText(tip,14,64,w-26);
   c.restore();
 }
 function draw(){
-  hint.hidden=!won;
+  hint.hidden=true;
   c.setTransform(unit,0,0,unit,-left*unit,-topEdge*unit);
   city();
   if(jelly)drawLink();
@@ -890,8 +852,7 @@ function draw(){
   depthGuide();
   const next=route[checkpoint+1];
   const ink=layers[p.target].ink;
-  if(p.floor)highlightRim(p.floor,true);
-  if(next&&jelly&&view>.01&&!needsView(checkpoint))highlightRim(next,false);
+  drawSteps(next);
   if(!jelly&&next){
     const v=point(mid(next),next.y(mid(next)),next.z);
     const y=v.y-19+(still?0:3*Math.sin(clock*4));
@@ -912,28 +873,26 @@ function draw(){
   if(jelly&&!p.floor){
     for(const s of supports())if(s.z===p.target&&p.x>=s.l-8&&p.x<=s.r+8&&s.y(p.x)>p.y){
       const t=point(p.x,s.y(p.x),s.z);
-      if(view<.05){c.setLineDash([4,6]);line(foot.x,foot.y,t.x,t.y,white,2);c.setLineDash([])}
-      cross(t.x,t.y,white);
+      dot(t.x,t.y,3,white);
     }
   }
   c.save();c.translate(foot.x,foot.y);
   const size=(.92-.07*p.z)*(1.13-.16*view);
   c.scale(size,size);c.translate(-p.x,-p.y);
-  glow('#040217',6);runner();c.restore();
+  glow('#040217',6);runner(size);c.restore();
   if(next)coach(foot,next);
-  if(flash)line(foot.x-30*flash,foot.y,foot.x+30*flash,foot.y,white,4);
   for(let y=topEdge;y<bottom;y+=4)box(left,y,right-left,1,'#04031a1c');
   c.save();c.translate(left+26,topEdge+24);
   label('SIGNAL',0,28,32,white,true);
   label(jelly?'02  /  水母':'01  /  霓虹城市',126,26,18,ink);
   if(session)label(session.record,320,26,16,white);
-  c.globalAlpha=jelly&&jumps?0:1-view;
+  c.globalAlpha=jumps?0:1-view;
   if(!jelly)label('W 跳远一层    S 跳近一层    A 向左    D 向右',0,59,16);
   else label('A 左  D 右    W 跳到更远一层    S 跳到更近一层    空格 同层跳    SHIFT 侧看    R 重来',0,59,16);
   c.restore();
   c.save();c.translate(right-232,topEdge+26);
   const layer=layers.findIndex((_,z)=>onPlane({z}));
-  const location=jelly&&layer!==-1?'0'+(layer+1)+' '+layers[layer].name:p.floor?layers[p.floor.z].name:'空中';
+  const location=layer!==-1?'0'+(layer+1)+' '+layers[layer].name:'空中';
   label(location+'    '+(checkpoint+1)+' / '+route.length,0,20,20,white);
   for(let i=0;i<route.length;i++)box(i*22,31,17,4,i<=checkpoint?layers[route[i].z].ink:'#475177');
   if(jelly){

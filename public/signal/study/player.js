@@ -20,7 +20,7 @@ export function createPlayer(colors,still){
     let last=-1,lastPaint=-Infinity,previous,previousFloor,mask=-1,elapsed=0,remainder=0,facing=1;
     const levels=[0,0,0];
     const smooth=T.MathUtils.smoothstep;
-    function draw(c,p,time,view,flash,drops,slope){
+    function draw(c,p,time,view,flash,drops,ground){
         if(context.isContextLost())return false;
         const dt=Math.min(.1,time-last);
         const collected=drops.length?drops.reduce((m,d,i)=>m|(Number(d.taken)<<i),0):7;
@@ -37,7 +37,8 @@ export function createPlayer(colors,still){
             lastPaint=now;
             if(last>=0)elapsed+=time-last;
             last=time;
-            stance.rotation.z=p.floor?-Math.atan(slope*p.facing):0;
+            const slope=ground?T.MathUtils.clamp((ground(9)-ground(-9))/18,-.8,.8):0;
+            stance.rotation.z=-Math.atan(slope*p.facing);
             const speed=Math.abs(p.vx)/286;
             const step=p.floor?Math.sin(time*23)*speed:0;
             const cross=!p.floor&&p.from!==p.target?Math.sin(Math.PI*p.phase):0;
@@ -46,12 +47,17 @@ export function createPlayer(colors,still){
             separate(reach*.65);
             doll.rotation.y=.24+.63*view+reach*(p.target>p.from?.84:-1.22);
             body.rotation.z=p.floor?-.12*speed:T.MathUtils.clamp(p.vy/2900,-.31,.23);
-            body.position.y=3*Math.abs(stance.rotation.z)+(still?0:.48*Math.sin(time*3))+Math.abs(step)*1.6-crouch*13;
+            body.position.y=8*Math.abs(stance.rotation.z)+(still?0:.48*Math.sin(time*3))+Math.abs(step)*1.6-crouch*13;
             body.scale.y=1-crouch;
+            const yaw=doll.rotation.y,tilt=stance.rotation.z;
             feet.forEach((foot,i)=>{
                 const stride=(i?1:-1)*(p.floor?step*.85:.45);
                 foot.rotation.z=stride;
-                foot.position.y=13.7+(p.floor?Math.max(0,-stride)*4:0);
+                // The two soles project to different x positions as the camera turns.
+                const x=foot.position.x+(i?2.9:-2.9)+2;
+                const dx=p.facing*(x*Math.cos(tilt)*Math.cos(yaw)+foot.position.z*Math.sin(yaw));
+                const correction=ground?T.MathUtils.clamp((-ground(dx)-x*Math.sin(tilt))/Math.cos(tilt),-4,4):0;
+                foot.position.y=13.7+correction+(p.floor?Math.max(0,-stride)*4:0);
             });
             if(facing!==p.facing||previous!==p)for(const tail of tails)tail.turn(.35,-.3);
             facing=p.facing;previous=p;previousFloor=p.floor;
