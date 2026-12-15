@@ -8,6 +8,8 @@
 
 ### 接手时先看
 
+- [SIGNAL 跨关卡设计规范](GAME_DESIGN.md) 已确认。下一步先修霓虹城市按住 Shift 时印版显示不全的问题，再按规范逐项打磨。城市和水母交叉验证后再做第二关。
+
 - 网站在 `main`。截至本次规划，`6088400` 已支持 EJECT 侧向展开、悬停单版和原图对照。
 - 游戏在 `codex/signal-prototype`。截至 `933c448`，水母试玩入口为 `public/signal/jelly.html`，霓虹城市为 `public/signal/depth.html`，共用 `depth.js`。游戏分支已合入网站更新。站内试玩从 04 的 EJECT PLATES → SIGNAL LOCKED ▸ 进入，Esc 或「返回印版」退出。
 - 水母的 8 个落点由 `tools/ink-route.js` 从印版中选出，生成命令为 `node tools/signal-plates.js --jelly`。当前试玩读取预先生成的路线。霓虹城市的落点由手工标定。两者都还不能直接接收任意上传的图片。
