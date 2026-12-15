@@ -1,4 +1,5 @@
-import {levels,curve} from './levels.js';
+import {traceRims,detailPlates} from './trace.js';
+import {levels} from './levels.js';
 // Loaded only after the player activates the lock. The page stays mounted.
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
@@ -16,7 +17,10 @@ export async function enter(stage, session) {
     if (!session.valid()) return;
     const level=levels.find(l=>l.scene===session.scene);
     session.level=level;
-    session.rims=level.rims?.map(curve);
+    if(level.regions) {
+        session.rims=traceRims(session.reference,session.cropTop,level.regions);
+        session.details=detailPlates(session.reference,session.rims);
+    }
     const { textures } = session;
     for (const key of ['bg','primary','secondary','accent','text','k']) {
         // Use the current proof, normalised to the route's coordinate system.

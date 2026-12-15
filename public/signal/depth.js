@@ -62,14 +62,14 @@ function line(x,y,u,v,color,width=1){
 function glow(color,r){c.shadowBlur=r;c.shadowColor=color}
 const red='#ff586d';
 const level=session?.level;
-const chapter=!!level?.rims;
+const chapter=!!level?.regions;
 const jelly=session?session.scene==='jelly':Boolean(window.jellyRoute);
 const manual=jelly||chapter;
 const garage=level?.scene==='garage';
 const blossom=level?.scene==='blossom';
 let carried=false,lit=false,offset=0;
 // Shift the baked rims by the difference between the demo and proof crops.
-const dy=session?(level?.crop??(jelly?83:125))-session.cropTop:0;
+const dy=session&&!chapter?(level?.crop??(jelly?83:125))-session.cropTop:0;
 const layers=manual?[
   {name:'近景',ink:'#ffe270',files:['text']},
   {name:'中景',ink:'#ff8553',files:['accent']},
@@ -423,15 +423,18 @@ function update(real){
 function openness(){return view+(1-view)*turn*.32}
 function matrix(z){
   // Keep normal jump tracking independent of the inspection camera.
-  const t=turn*.32,side=view*view*(3-2*view);
+  const t=chapter?0:turn*.32,side=view*view*(3-2*view);
   const sx=1.32-.44*t,sy=1.13-.34*t,shear=-.10*t;
   const focusX=640+1.32*(p.x-640-cam)+16*(p.z-camZ);
   const align=manual?(1-t)**2:0;
   let focusY=1.13*p.y-24+lift+16*camZ-32*(p.z-camZ)+(jelly?clamp((240-p.y)*.25,0,35):0);
   focusY=Math.max(jelly?144:166,focusY);
-  const depth=32+116*t-29*align;
+  const depth=chapter?0:32+116*t-29*align;
   const spacing=Math.min(depth,Math.max(26,(672-focusY)/Math.max(1,p.z)));
-  const dx=focusX-sx*p.x+(z-p.z)*(16+34*t-14*align);
+  // Keep the photo registered across planes until the side view opens.
+  const margin=Math.max(0,(1280*sx-(right-left))/2);
+  const dx=chapter ? 640-640*sx+clamp(focusX-640-sx*(p.x-640),-margin,margin)
+    : focusX-sx*p.x+(z-p.z)*(16+34*t-14*align);
   const offsetY=focusY-sy*p.y-shear*p.x-(z-p.z)*spacing;
   const o=overview;
   const mix=(a,b)=>a+(b-a)*side;
@@ -450,10 +453,6 @@ function city(){
   sky.addColorStop(.52,chapter?'#16243a':jelly?'#073c79':'#352160');
   sky.addColorStop(1,chapter?'#0a1121':jelly?'#031126':'#080a20');
   box(left,topEdge,right-left,bottom-topEdge,sky);
-  if(chapter){
-    c.save();c.globalAlpha=.21;
-    c.drawImage(photo,left,topEdge,right-left,bottom-topEdge);c.restore();
-  }
   c.save();world(2.45);
   if(chapter){
     c.globalAlpha=.68;c.drawImage(textures.bg,0,0);
@@ -490,6 +489,10 @@ function city(){
     if(jelly)c.globalAlpha=(z===2?.45:.96)-Math.min(1,distance)*(.16+.23*view);
     if(chapter)c.globalAlpha=.47+.37*view-.23*Math.min(1,distance);
     for(const file of files)c.drawImage(textures[file],0,0);
+    if(chapter){
+      c.globalAlpha=.85-.24*view*Math.min(1,distance);
+      c.drawImage(session.details[z],0,0);
+    }
     c.globalAlpha=1;
     c.restore();
   }
@@ -911,17 +914,20 @@ function sceneEffects(foot,next){
   if(garage){
     const gold='#ffcf38';
     for(const id of [4,8]){
-      const v=pos(route[id]),on=id===4?!carried&&!lit:lit;
-      c.strokeStyle=gold;c.lineWidth=2;glow(gold,on?18:0);
-      dot(v.x,v.y-26,12,on?gold:dark);c.stroke();glow(gold,0);
-      if(on)dot(v.x-3,v.y-30,4,white);
+      const ring=session.rims[id][6];
+      const on=id===4?!carried&&!lit:lit;
+      c.save();world(route[id].z);
+      c.strokeStyle=gold;c.lineWidth=2;
+      glow(gold,on?16:0);
+      dot(ring.x,ring.y,ring.r,on?'#ffce3888':'#080d2033');c.stroke();
+      c.restore();
     }
     if(carried){glow(gold,14);dot(foot.x-24*p.facing,foot.y-27,8,gold);dot(foot.x-26*p.facing,foot.y-29,3,white)}
     if(lit){
       const a=pos(route[8]),b=pos(route[9]);
       const gradient=c.createLinearGradient(a.x,a.y,b.x,b.y);
       gradient.addColorStop(0,'#ffec7db0');gradient.addColorStop(1,'#ffdc4812');
-      c.fillStyle=gradient;c.beginPath();c.moveTo(a.x,a.y-26);c.lineTo(b.x-55,b.y);c.lineTo(b.x+55,b.y);c.fill();
+      c.fillStyle=gradient;c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x-55,b.y);c.lineTo(b.x+55,b.y);c.fill();
     }
   }
   if(blossom&&needsView(checkpoint)&&view>.7){
