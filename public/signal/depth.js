@@ -649,6 +649,28 @@ function depthGuide(foot){
   glow(white,10);c.strokeStyle=white;c.lineWidth=3;c.beginPath();
   c.ellipse(foot.x,foot.y,24,7,0,0,Math.PI*2);c.stroke();c.restore();
 }
+function forkCue(foot){
+  if(!p.floor||!atFork()||won)return;
+  const returning=anchor===shortcut;
+  if(returning&&drops[1].taken)return;
+  const side=view>.5;
+  const target=returning?drops[1]:shortcut;
+  const x=mid(shortcut);
+  const mark=!side?foot:returning?point(target.x,target.y,target.z):point(x,target.y(x),target.z);
+  const col=layers[target.z].ink;
+  const text=side?(returning?'中景 · 可折返':'近景 · 金色捷径'):(returning?'按住 Shift 找漏掉的墨滴':'按住 Shift 看岔路');
+  c.save();
+  c.globalAlpha=Math.abs(view*2-1);
+  c.font='600 16px "IBM Plex Mono"';
+  const width=Math.ceil(c.measureText(text).width)+24;
+  const end=Math.max(left+width+12,mark.x-(side?50:76));
+  const y=mark.y-(side&&!returning?12:52);
+  line(end,y,mark.x-(side?24:28),mark.y-(side&&!returning?0:26),col,2);
+  box(end-width,y-17,width,34,dark);
+  box(end-width,y-17,3,34,col);
+  label(text,end-width+12,y+5,16,col);
+  c.restore();
+}
 function draw(){
   c.setTransform(unit,0,0,unit,-left*unit,-topEdge*unit);
   city();
@@ -659,14 +681,17 @@ function draw(){
   const ink=layers[p.target].ink;
   if(next){
     const tutorial=!jelly||checkpoint<2;
-    if(shortcut&&checkpoint===2&&view>.1){
+    if(shortcut&&checkpoint===2&&p.floor&&view>.1){
       // Mark the optional edge independently of the rotating main landing.
       const x=mid(shortcut),dest=point(x,shortcut.y(x),shortcut.z);
       const col=layers[shortcut.z].ink;
       c.save();c.globalAlpha=view*.95;
-      c.strokeStyle=col;c.lineWidth=2;c.setLineDash([2,7]);
+      c.strokeStyle=dark;c.lineWidth=5;
       c.beginPath();c.moveTo(foot.x,foot.y-8);
       c.quadraticCurveTo((foot.x+dest.x)/2,Math.min(foot.y,dest.y)-44,dest.x,dest.y);
+      c.stroke();
+      c.strokeStyle=col;c.lineWidth=2.5;c.setLineDash([7,6]);
+      c.lineDashOffset=still?0:-clock*24;
       c.stroke();c.setLineDash([]);
       glow(col,8);
       for(const x of [shortcut.l,shortcut.r]){
@@ -716,11 +741,12 @@ function draw(){
   if(jelly&&!won){
     if(!p.floor)hint.textContent=p.shifted?'已换层 · 松开方向键刹车':'空中可再按一次 W / S 换层';
     else if(checkpoint===2&&shortcut)hint.textContent=looking()?'近景金色边缘可抄近路 · 松开 Shift 后主路继续轮换':'按住 Shift 找近景的金色捷径，或沿亮边前进';
+    else if(anchor===shortcut&&!drops[1].taken)hint.textContent='橙墨留在中景 · 可用 W + A 回到岔路，或继续前进';
     else if(anchor===shortcut)hint.textContent='已上近景捷径 · 按住 Shift 锁定下一块亮边';
     else if(complete()&&!junctions.has(checkpoint+1))hint.textContent='三色收齐 · 水母原色已恢复';
     else if(!jumps)hint.textContent='W + D 起跳 · 收集三滴油墨还原照片，或直接冲顶';
   }
-  if(jelly){drawNoise();drawDrops()}
+  if(jelly){drawNoise();drawDrops();forkCue(foot)}
   for(const a of trail){
     const t=point(a.x,a.y,a.z);
     c.save();
