@@ -113,46 +113,12 @@ function makeLedge([z,l,r,a,b,points],id){
 }
 const shortcut=jelly&&window.jellyShortcut?makeLedge(window.jellyShortcut,4):null;
 let anchor;
-function atFork(){return shortcut&&(checkpoint===2||anchor===shortcut)}
-function supports(){
-  const route=atFork()?[...ledges,shortcut]:ledges;
-  return imprint?[...route,imprint]:route;
-}
 const hazards=jelly?(window.jellyNoise||[]).map(n=>({...n,y:n.y+dy,spent:false})):[];
 let link=null,knock=0;
-// Only the upcoming landing exchanges ink. The player's current support
-// and the target of a jump in progress must never move to another plane.
-const junctions=new Map();
-if(jelly)for(const [key,data] of Object.entries(window.jellyAlternates||{})){
-  const id=Number(key);
-  junctions.set(id,[ledges[id],makeLedge(data,id)]);
-}
-const period=2.6;
-let dwell=0;
-function advanceJunction(dt){
-  const id=checkpoint+1,pair=junctions.get(id);
-  if(!pair||!p.floor||link||still)return;
-  if(looking()){
-    // Leave time to release Shift and jump even at the end of a cycle.
-    dwell=Math.min(dwell,period-.6);
-    return;
-  }
-  dwell+=dt;
-  if(dwell<period)return;
-  dwell=0;
-  const old=ledges[id],next=old===pair[0]?pair[1]:pair[0];
-  next.grow(0);
-  ledges[id]=next;
-  link={from:old,next,age:0};
-}
-function connect(id){
-  dwell=0;
-  const pair=junctions.get(id+1);
-  if(pair&&!ledges[id+1].open){
-    const choice=still?Number(id===2):Math.floor(clock/period)%2;
-    ledges[id+1]=pair[choice];
-  }
-  const next=ledges[id+1];
+function connect(id,observed=false){
+  if(!observed&&needsView(id))return;
+  const next=route[id+1];
+  if(jelly&&next)available.add(next);
   if(!jelly||!next||next.open===1)return;
   if(still){next.grow(1);return}
   link={from:anchor,next,age:0};
@@ -184,21 +150,25 @@ const drops=jelly?[2,4,5].map((id,i)=>{
   const s=ledges[id], z=[2,1,0][i];
   return {x:(s.l+s.r)/2+[-45,-56,48][i],y:s.y((s.l+s.r)/2)-[64,132,131][i],z,taken:false};
 }):[];
-// The fork can reprint its own contour beneath the missed middle ink.
-// Keep it separate from the rotating route, but share landing five's exit.
-let missedInk=false,imprint=null,lessonAt=null,printedAt=null;
+// The third rim is visited twice. The second contact prints the high rim.
+let lessonAt=null,printedAt=null;
 const mid=s=>s.centre;
 const blank=shortcut?copyRim():null;
+const route=shortcut?[...ledges.slice(0,3),shortcut,ledges[2],blank,...ledges.slice(5)]:ledges;
+const available=new Set();
+function supports(){return jelly?[...available]:route}
+function needsView(id){
+  return shortcut&&(id===2||id===5)&&!available.has(route[id+1]);
+}
 function copyRim(){
   const source=ledges[2],ink=drops[1],centre=ink.x;
   const height=source.y(mid(source));
-  return {id:4,z:ink.z,centre,l:centre-34,r:centre+34,
+  return {id:4,open:1,z:ink.z,centre,l:centre-34,r:centre+34,
     y:x=>ink.y+52+(source.y(mid(source)+(x-centre)*.7)-height)*.5};
 }
 function printRim(){
-  imprint=blank;
   printedAt=clock;
-  spark(mid(imprint),imprint.y(mid(imprint)),imprint.z,layers[imprint.z].ink,20);
+  spark(mid(blank),blank.y(mid(blank)),blank.z,layers[blank.z].ink,20);
   tone(380,1140,.36);
 }
 const photo=session?.reference||new Image();
@@ -214,16 +184,14 @@ function spark(x,y,z,col,n){
 const keys=new Set();
 let p,checkpoint,won,clock=0,view=0,cam=-335,camZ=0,lift=0,turn=0,viewSpeed=0,flash=0,trail=[],falls=0;
 function restart(){
-  missedInk=false;imprint=null;lessonAt=printedAt=null;
+  lessonAt=printedAt=null;
+  available.clear();available.add(route[0]);
   link=null;
-  for(const [id,pair] of junctions){
-    ledges[id]=pair[0];pair[1].grow(0);
-  }
   for(const n of hazards)n.spent=false;
-  for(const s of ledges)s.grow(s.id===0?1:0);
+  for(const s of new Set(route))s.grow?.(s===route[0]?1:0);
   spawn(0);
 }
-function spawn(id,floor=ledges[id]){
+function spawn(id,floor=route[id]){
   // A direction held through a fall must not walk the new spawn off again.
   if(jelly)for(const key of ['KeyA','KeyD','ArrowLeft','ArrowRight'])keys.delete(key);
   anchor=floor;knock=0;connect(id);
@@ -235,6 +203,7 @@ function spawn(id,floor=ledges[id]){
 }
 restart();
 function leap(d){
+  if((p.floor||p.coyote>0)&&needsView(checkpoint)){buffer=null;return}
   if(won||p.target+d<0||p.target+d>2)return;
   if(!p.floor&&p.coyote<=0){
     if(!jelly)return;
@@ -297,7 +266,10 @@ function update(real){
   lift+=(clamp(146-p.y,0,160)-lift)*(1-Math.exp(-real*9));
   if(jelly){
     advanceLink(dt);
-    advanceJunction(dt);
+    if(p.floor&&needsView(checkpoint)&&looking()&&view>=.72){
+      connect(checkpoint,true);
+      tone(430,810,.18);
+    }
     if(complete())reveal=Math.min(1,reveal+dt*1.6);
     for(const a of burst){a.x+=dt*a.vx;a.y+=dt*a.vy;a.vy+=510*dt;a.life-=dt}
     burst=burst.filter(a=>a.life>0);
@@ -321,6 +293,11 @@ function update(real){
   }
   const oldX=p.x,oldY=p.y;
   p.x=clamp(p.x+p.vx*dt,0,1280);
+  // A premature jump with a direction held should not walk off the rim.
+  if(p.floor&&needsView(checkpoint)){
+    if(p.x<p.floor.l||p.x>p.floor.r)p.vx=0;
+    p.x=clamp(p.x,p.floor.l,p.floor.r);
+  }
   p.phase=Math.min(1,p.phase+dt/(p.shifted?.19:.52));
   p.z=p.from+(p.target-p.from)*p.phase**2*(3-2*p.phase);
   // The red vertical strip of the centre tower blocks the middle lane.
@@ -350,14 +327,15 @@ function update(real){
       spark(p.x,s.y(p.x),s.z,layers[s.z].ink,10);
     }
     p.departed=null;p.floor=s;p.y=s.y(p.x);p.vy=0;p.coyote=jelly?.15:.1;
-    if(shortcut){
-      if(s===ledges[1]&&lessonAt===null)lessonAt=clock;
-      if(s===shortcut&&!drops[1].taken)missedInk=true;
-      if(s===ledges[2]&&missedInk&&!imprint&&!drops[1].taken)printRim();
-    }
-    anchor=s;connect(s.id);
-    checkpoint=s.id;flash=.6;won=s.id===ledges.length-1;
-    tone(160,won?1400:280+s.id*48,won?.7:.13);
+    // An early visit to the third rim cannot count as the return trip.
+    if(!jelly)checkpoint=s.id;
+    else if(s===route[checkpoint+1])checkpoint++;
+    else if(s!==anchor)checkpoint=s===ledges[2]&&printedAt===null?2:route.lastIndexOf(s);
+    if(shortcut&&checkpoint===1&&lessonAt===null)lessonAt=clock;
+    if(shortcut&&checkpoint===4&&printedAt===null)printRim();
+    anchor=s;connect(checkpoint);
+    flash=.6;won=checkpoint===route.length-1;
+    tone(160,won?1400:280+checkpoint*48,won?.7:.13);
     break;
   }
   if(p.y>755){falls++;spawn(checkpoint,anchor);tone(240,48,.3)}
@@ -553,23 +531,12 @@ function drawNoise(){
   }
 }
 function drawRims(z,distance,ink){
-    if(imprint&&z===imprint.z){
-      c.save();drawContour(imprint,ink,checkpoint===2||anchor===imprint);c.restore();
-    }
-    if(atFork()&&z===shortcut.z){
-      c.save();
-      const aiming=p.target===z||anchor===shortcut;
-      c.globalAlpha=aiming?1:.16+.84*view;
-      drawContour(shortcut,ink,aiming||view>.45);
-      c.restore();
-    }
-    for(const s of ledges)if(s.z===z){
-      const active=s.id===checkpoint+1;
+    for(const s of supports())if(s.z===z){
+      const active=s===route[checkpoint+1];
       c.globalAlpha=active?1:1-.36*clamp(distance,0,1);
       const col=(!jelly&&!s.id)||(jelly&&active)?white:ink;
       if(jelly){
         c.save();
-        if(shortcut&&s===ledges[2]&&lessonAt===null&&checkpoint<2)c.globalAlpha*=.2;
         drawContour(s,ink,active);c.restore();continue;
       }
       line(s.l,s.y(s.l),s.r,s.y(s.r),dark,10);
@@ -721,7 +688,7 @@ function stamp(v,ink,fill,alpha){
 function printClues(){
   if(!shortcut)return;
   const lesson=checkpoint===1||checkpoint===0&&lessonAt===null;
-  if(!lesson&&(!missedInk||drops[1].taken||!atFork()))return;
+  if(!lesson&&checkpoint!==3&&checkpoint!==4)return;
   const source=lesson?ledges[1]:ledges[2],dest=lesson?ledges[2]:blank;
   const start=lesson?lessonAt:printedAt;
   const t=start===null?0:still?1:clamp((clock-start)/.48,0,1);
@@ -773,9 +740,9 @@ function printClues(){
     }
   }
 }
-// A gold beacon stays on the shortcut, never spanning the other plates.
+// Gold marks the turn back to the printing plate.
 function shortcutLight(){
-  if(!shortcut||checkpoint!==2||!p.floor||imprint&&!drops[1].taken)return;
+  if(!shortcut||checkpoint!==2||!p.floor||needsView(checkpoint))return;
   const ink=layers[shortcut.z].ink;
   const v=point(mid(shortcut),shortcut.y(mid(shortcut)),shortcut.z);
   const phase=still?.5:(clock*.85)%1;
@@ -797,21 +764,18 @@ function shortcutLight(){
   c.restore();
 }
 function lessonFor(next){
-  let rim=next,tip='';
-  if(anchor===shortcut&&!drops[1].taken&&!imprint){
-    rim=ledges[2];tip='想补橙墨？回踩那枚实心调色盘吧。';
-  }else if(checkpoint===2&&shortcut){
-    if(imprint&&!drops[1].taken){
-      rim=imprint;tip='新台阶印好了，去接住橙墨吧！';
-    }else if(looking()){
-      rim=shortcut;tip='看到金色双箭头了吗？那是条近路！';
-    }else tip='想抄近路？按住 Shift 找金色双箭头。';
-  }else if(checkpoint===0)tip='踩实心调色盘，看看空心的那枚！';
-  else if(checkpoint===1)tip='看，刚才的空位印出了新台阶！';
-  else if(next.id===ledges.length-1)tip='最后一跳，水母的伞顶就在前面！';
-  else if(junctions.has(next.id)&&!still)
-    tip=looking()?'亮边停住了，瞄准它再起跳。':'亮边会换层，按住 Shift 让它停住。';
-  else tip=complete()?'三色齐了！沿着亮边向上跳吧。':'对准亮边，松开方向键就能刹车。';
+  const rim=next;
+  if(needsView(checkpoint))return {rim,keys:'Shift',move:'按住，侧着看',tip:checkpoint===2?'咦，金光藏在哪一层？':'换个角度，找找下一道亮边。'};
+  const tip=[
+    '踩一下调色盘，看那边！',
+    '印好了，跳上去吧！',
+    '找到啦！跳向金色箭头。',
+    '回去踩一下刚才的调色盘吧。',
+    drops[1]?.taken?'新台阶出来啦！':'新台阶印好了，顺手接住橙墨吧。',
+    '亮边在这儿，慢慢来。',
+    complete()?'三色齐了，快到啦！':'再往上一点就到啦！',
+    '最后一跳，伞顶见！'
+  ][checkpoint]||'跟着亮边走吧。';
   const d=rim.z-anchor.z,dx=mid(rim)-p.x;
   const keys=(d>0?'W':d<0?'S':'空格')+(Math.abs(dx)<24?'':dx>0?' + D':' + A');
   const move=d>0?'跳到离你更远的一层':d<0?'跳到离你更近的一层':'在同一层起跳';
@@ -822,14 +786,18 @@ function coach(foot,next){
   const {keys,move,tip,rim}=lessonFor(next);
   const message=keys+'  '+move+'。'+tip;
   if(hint.textContent!==message)hint.textContent=message;
-  const start=checkpoint===1?lessonAt:checkpoint===2?printedAt:null;
+  const start=checkpoint===1?lessonAt:checkpoint===4?printedAt:null;
   if(!still&&start!==null&&clock-start<.55)return;
   const paper='#fff7df',accent=layers[rim.z].ink;
   const w=326,h=82;
   // Choose the nearest free space above the head, moving sideways near the HUD.
   const obstacles=[rim,...drops.filter(d=>!d.taken),...hazards.filter(n=>!n.spent)];
-  if(atFork())obstacles.push(shortcut,ledges[2],next);
+  if(shortcut&&checkpoint===3)obstacles.push(blank);
   const spots=obstacles.map(o=>typeof o.y==='function'?point(mid(o),o.y(mid(o)),o.z):point(o.x,o.y,o.z));
+  if(shortcut&&checkpoint===3){
+    const mark=point(mid(blank),blank.y(mid(blank)),blank.z);
+    spots.push({x:mark.x+88*(1-view),y:mark.y+28-62*(1-view)});
+  }
   const head=foot.y-76;
   let best=Infinity,x,y,side;
   function consider(u,v,cost,dir=0){
@@ -837,7 +805,7 @@ function coach(foot,next){
     for(const a of spots)if(a.x>u-34&&a.x<u+w+34&&a.y>v-42&&a.y<v+h+40)cost+=500;
     if(cost<best){best=cost;x=u;y=v;side=dir}
   }
-  for(const rise of [0,45])for(const offset of [0,-105,105,-168,168]){
+  for(const rise of [0,32,60])for(const offset of [0,-105,105,-168,168]){
     consider(foot.x-w/2+offset,head-h-rise,rise+Math.abs(offset)*.4);
   }
   for(const dir of [-1,1]){
@@ -872,15 +840,11 @@ function draw(){
   if(jelly)drawLink();
   const foot=point(p.x,p.y,p.z);
   depthGuide(foot);
-  const next=ledges[checkpoint+1];
+  const next=route[checkpoint+1];
   const ink=layers[p.target].ink;
   if(jelly&&p.floor)highlightRim(p.floor,true);
   if(next){
-    if(jelly&&view>.01)highlightRim(next,false);
-    if(atFork()&&checkpoint===2){
-      if(imprint&&!drops[1].taken)highlightRim(imprint,false);
-      else if(view>.01)highlightRim(shortcut,false);
-    }
+    if(jelly&&view>.01&&!needsView(checkpoint))highlightRim(next,false);
     const x=mid(next),y=next.y(x);
     const dest=point(x,y,next.z),d=next.z-anchor.z;
     const key=d>0?'W':d<0?'S':'SPACE';
@@ -935,8 +899,8 @@ function draw(){
   c.save();c.translate(right-232,topEdge+26);
   const layer=layers.findIndex((_,z)=>onPlane({z}));
   const location=jelly&&layer!==-1?'0'+(layer+1)+' '+layers[layer].name:p.floor?layers[p.floor.z].name:'空中';
-  label(location+'    '+(checkpoint+1)+' / '+ledges.length,0,20,20,white);
-  for(let i=0;i<ledges.length;i++)box(i*24,31,19,4,i<=checkpoint?layers[(i===checkpoint?anchor:ledges[i]).z].ink:'#475177');
+  label(location+'    '+(checkpoint+1)+' / '+route.length,0,20,20,white);
+  for(let i=0;i<route.length;i++)box(i*22,31,17,4,i<=checkpoint?layers[route[i].z].ink:'#475177');
   if(jelly){
     c.translate(-224,0);
     box(-8,0,201,34,'#07122ad9');
