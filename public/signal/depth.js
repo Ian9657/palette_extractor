@@ -16,23 +16,18 @@ function tone(hz,end,duration=.14){
   o.connect(g).connect(audio.destination);o.start();o.stop(t+duration);
 }
 function wake(){if(window.AudioContext) audio??=new AudioContext()}
+sound.onclick=()=>{wake();muted=!muted;sound.textContent='M 声音'+(muted?'关':'开');tone(300,600);sound.blur()};
 const full=root.querySelector('#full');
-function controls(){
-  const expanded=!!document.fullscreenElement;
-  sound.setAttribute('aria-label',muted?'打开声音 (M)':'关闭声音 (M)');
-  full.setAttribute('aria-label',expanded?'退出全屏 (F)':'全屏 (F)');
-  sound.textContent=jelly?(muted?'♩̸':'♫'):'M 声音'+(muted?'关':'开');
-  full.textContent=jelly?(expanded?'⊡':'⛶'):(expanded?'F 退出全屏':'F 全屏 ⛶');
-}
-sound.onclick=()=>{wake();muted=!muted;controls();tone(300,600);sound.blur()};
 full.onclick=async()=>{
   full.blur();
   try{
     if(document.fullscreenElement)await document.exitFullscreen();
     else await document.documentElement.requestFullscreen();
-  }catch{full.title='请使用浏览器全屏'}
+  }catch{full.textContent='请使用浏览器全屏'}
 };
-document.addEventListener('fullscreenchange',controls,events);
+document.addEventListener('fullscreenchange',()=>{
+  full.textContent=document.fullscreenElement?'F 退出全屏':'F 全屏 ⛶';
+},events);
 if(!document.fullscreenEnabled)full.hidden=true;
 // Extend the scene past the reference frame without stretching the player.
 let unit,left,topEdge,right,bottom;
@@ -57,8 +52,6 @@ function glow(color,r){c.shadowBlur=r;c.shadowColor=color}
 function cross(x,y,col){line(x-8,y,x+8,y,col,2);line(x,y-8,x,y+8,col,2)}
 const red='#ff586d';
 const jelly=session?session.scene==='jelly':Boolean(window.jellyRoute);
-controls();
-hint.hidden=jelly;
 // Shift the baked rims by the difference between the demo and proof crops.
 const dy=session?(jelly?83:125)-session.cropTop:0;
 const layers=jelly?[
@@ -423,27 +416,15 @@ function city(){
     c.save();world(z);
     const {ink,files}=layers[z];
     const distance=Math.abs(p.z-z);
-    const focus=clamp(1-distance,0,1);
-    c.globalAlpha=.014+view*(jelly?.012+.15*focus:.035+.095*focus);
+    c.globalAlpha=.014+view*(.035+.095*clamp(1-distance,0,1));
     box(0,0,1280,720,ink);
     if(openness()>.001){
-      c.globalAlpha=openness()*(jelly?.32+.68*focus:.82);
-      c.strokeStyle=ink;c.lineWidth=jelly?2+5*focus:distance<.1?5:2;
-      c.strokeRect(0,0,1280,720);
-      if(jelly&&focus>0){
-        c.save();c.globalAlpha*=focus;
-        glow(ink,9);
-        for(const x of [0,1280])for(const y of [0,720]){
-          line(x,y,x+(x?-58:58),y,white,6);
-          line(x,y,x,y+(y?-36:36),white,6);
-        }
-        c.restore();
-      }
+      c.globalAlpha=openness()*.82;c.strokeStyle=ink;c.lineWidth=distance<.1?5:2;c.strokeRect(0,0,1280,720);
       for(let x=0;x<1280;x+=80)line(x,0,x,720,ink+'30');
       for(let y=0;y<720;y+=80)line(0,y,1280,y,ink+'30');
     }
     c.globalAlpha=(.73-.24*Math.min(distance,2))*(1-.34*clamp(p.z-z,0,1));
-    if(jelly)c.globalAlpha=(z===2?.45+.2*view:.96)-Math.min(1,distance)*(.16+.42*view);
+    if(jelly)c.globalAlpha=(z===2?.45:.96)-Math.min(1,distance)*(.16+.23*view);
     for(const file of files)c.drawImage(textures[file],0,0);
     c.globalAlpha=1;
     if(!jelly&&z===1){
@@ -663,12 +644,13 @@ function depthGuide(foot){
   c.save();c.globalAlpha=view*view;
   const marks=layers.map((layer,i)=>point(p.x,p.y,i));
   marks.forEach(({x,y},i)=>{
-    const {name,ink}=layers[i],here=p.floor?.z===i;
+    const {name,ink}=layers[i],here=jelly?onPlane({z:i}):p.floor?.z===i;
     const width=here?142:98;
     const bx=clamp(x-width/2,left+14,right-width-14);
-    const above=foot.y>465;
-    const by=clamp(above?y-126:y+38,topEdge+90,bottom-105);
+    const above=!jelly&&foot.y>465;
+    const by=jelly?530:clamp(above?y-126:y+38,topEdge+90,bottom-105);
     c.save();
+    if(jelly)c.globalAlpha*=clamp((view-.65)/.35,0,1);
     box(bx,by,width,34,here?ink:dark);
     box(bx,by,width,3,ink);
     label('0'+(i+1)+' '+name+(here?' ·你':''),bx+10,by+24,18,here?dark:ink);
@@ -712,11 +694,23 @@ function stamp(v,ink,filled,alpha){
   c.save();c.translate(v.x,v.y);c.globalAlpha=alpha;
   c.beginPath();c.roundRect(-21,-11,42,22,5);
   c.fillStyle=dark;c.fill();
+  c.lineWidth=1;c.strokeStyle=ink;
+  if(!filled){
+    c.setLineDash([5,4]);c.lineDashOffset=still?0:-clock*16;
+  }else glow(ink,8);
+  c.stroke();c.setLineDash([]);
   for(const x of [-9,5]){
     c.beginPath();c.moveTo(x,-6);c.lineTo(x+10,-6);
     c.lineTo(x+5,6);c.lineTo(x-5,6);c.closePath();
     c.strokeStyle=ink;c.lineWidth=2;c.stroke();
-    if(filled){c.fillStyle=ink;c.fill()}
+    if(filled){
+      c.fillStyle=ink;c.fill();
+      if(!still){
+        c.save();c.clip();
+        const u=(clock*36)%54-27;
+        line(u,-7,u-6,7,white,4);c.restore();
+      }
+    }
   }
   c.restore();
 }
@@ -739,6 +733,7 @@ function printClues(){
   }
   if(t<1){
     c.save();c.globalAlpha=pulse;c.setLineDash([5,4]);
+    c.lineDashOffset=still?0:-clock*18;
     const ghost=new Path2D();
     for(let x=dest.l;x<=dest.r;x+=2){
       const v=point(x,dest.y(x),dest.z);
@@ -751,17 +746,73 @@ function printClues(){
     stamp(a,ink,true,pulse);
     stamp(b,ink,t===1,pulse);
     if(t>0&&t<1){
-      const f=t*t*(3-2*t);
-      stamp({x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f-32*Math.sin(Math.PI*t)},white,true,1);
+      const fly=u=>{
+        const f=u*u*(3-2*u);
+        return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f-32*Math.sin(Math.PI*u)};
+      };
+      for(let i=3;i>0;i--)stamp(fly(Math.max(0,t-i*.055)),ink,true,.36/i);
+      stamp(fly(t),white,true,1);
+    }else if(t===1&&!still){
+      const f=(clock-start-.48)/.48;
+      if(f<1){
+        c.save();c.globalAlpha=1-f;glow(ink,9);
+        c.strokeStyle=white;c.lineWidth=3-2*f;
+        c.beginPath();c.ellipse(b.x,b.y-19,16+44*f,6+18*f,0,0,Math.PI*2);c.stroke();
+        c.restore();
+      }
     }
   }
+}
+// A gold beacon stays on the shortcut, never spanning the other plates.
+function shortcutLight(){
+  if(!shortcut||checkpoint!==2||!p.floor||imprint&&!drops[1].taken)return;
+  const ink=layers[shortcut.z].ink;
+  const v=point(mid(shortcut),shortcut.y(mid(shortcut)),shortcut.z);
+  const phase=still?.5:(clock*.85)%1;
+  c.save();c.globalAlpha=.55+.45*view;
+  const halo=c.createRadialGradient(v.x,v.y,0,v.x,v.y,38);
+  halo.addColorStop(0,ink+'ad');halo.addColorStop(1,ink+'00');
+  box(v.x-38,v.y-38,76,76,halo);
+  c.lineJoin='round';c.lineCap='round';
+  for(let i=0;i<2;i++){
+    const y=v.y-36+i*10+6*Math.sin(phase*Math.PI);
+    c.beginPath();c.moveTo(v.x-9,y);c.lineTo(v.x,y+5);c.lineTo(v.x+9,y);
+    c.strokeStyle=dark;c.lineWidth=6;c.stroke();
+    glow(ink,8);c.strokeStyle=i?white:ink;c.lineWidth=3;c.stroke();glow(ink,0);
+  }
+  for(const x of [shortcut.l,shortcut.r]){
+    const tip=point(x,shortcut.y(x),shortcut.z);
+    glow(ink,7);dot(tip.x,tip.y,3,ink);
+  }
+  c.restore();
+}
+function stepHint(next){
+  const keysFor=rim=>{
+    const jump=rim.z>anchor.z?'W':rim.z<anchor.z?'S':'空格';
+    const dx=mid(rim)-p.x;
+    return jump+(Math.abs(dx)<24?'':dx>0?' + D':' + A');
+  };
+  if(!p.floor)return p.shifted?'已换层 · 松开方向键刹车':'对准亮边后松开方向键刹车';
+  if(anchor===shortcut&&!drops[1].taken&&!imprint)
+    return keysFor(ledges[2])+'  回踩实心印记，补出橙墨下的台阶';
+  if(checkpoint===2&&shortcut){
+    if(imprint&&!drops[1].taken)return keysFor(imprint)+'  跳到新印出的台阶，收集橙墨';
+    if(looking())return keysFor(shortcut)+'  跳向金色双箭头，走近景捷径';
+    return keysFor(next)+'  沿亮边前进 · 按住 Shift 查看金色捷径';
+  }
+  const keys=keysFor(next);
+  if(checkpoint===0)return keys+'  踩实心印记，让空心印记变成台阶';
+  if(checkpoint===1)return keys+'  跳上刚刚印出的中景台阶';
+  if(next.id===ledges.length-1)return keys+'  跳上伞盖，完成这一关';
+  if(junctions.has(next.id)&&!still)return keys+'  跳到'+layers[next.z].name+'亮边 · '+(looking()?'落点已锁定':'按住 Shift 锁定');
+  return keys+'  跳到'+layers[next.z].name+'亮边';
 }
 function draw(){
   c.setTransform(unit,0,0,unit,-left*unit,-topEdge*unit);
   city();
   if(jelly)drawLink();
   const foot=point(p.x,p.y,p.z);
-  if(!jelly)depthGuide(foot);
+  depthGuide(foot);
   const next=ledges[checkpoint+1];
   const ink=layers[p.target].ink;
   if(jelly&&p.floor)highlightRim(p.floor,true);
@@ -771,22 +822,27 @@ function draw(){
       if(imprint&&!drops[1].taken)highlightRim(imprint,false);
       else if(view>.01)highlightRim(shortcut,false);
     }
-  }
-  if(next&&!jelly){
+    const tutorial=!jelly||checkpoint<2;
     const x=mid(next),y=next.y(x);
     const dest=point(x,y,next.z),d=next.z-anchor.z;
     const key=d>0?'W':d<0?'S':'SPACE';
     const color=layers[next.z].ink;
-    const side=point(p.x,p.y,p.z);
-    const offset=66*clamp((100-Math.abs(side.x-dest.x))/40,0,1)*clamp((120-Math.abs(side.y-dest.y))/40,0,1);
-    c.save();c.translate(dest.x+offset,Math.max(56,dest.y-18+Math.sin(clock*5)*4));
-    const width=key==='SPACE'?84:42;
-    box(-width/2,-51,width,33,dark);box(-width/2,-51,width,3,color);
-    label(key,-key.length*6,-27,20,color);
-    line(-offset-8,-12,-offset,-4,color,4);line(-offset,-4,8-offset,-12,color,4);c.restore();
-    hint.textContent='落到 '+layers[next.z].name+' · '+key+(x>p.x+28?' + D':x<p.x-28?' + A':'')+'　松开方向键刹车';
+    if(tutorial){
+      const side=point(p.x,p.y,p.z);
+      const offset=66*clamp((100-Math.abs(side.x-dest.x))/40,0,1)*clamp((120-Math.abs(side.y-dest.y))/40,0,1);
+      c.save();if(jelly)c.globalAlpha=1-view;c.translate(dest.x+offset,Math.max(56,dest.y-18+Math.sin(clock*5)*4));
+      const width=key==='SPACE'?84:42;
+      box(-width/2,-51,width,33,dark);box(-width/2,-51,width,3,color);
+      label(key,-key.length*6,-27,20,color);
+      line(-offset-8,-12,-offset,-4,color,4);line(-offset,-4,8-offset,-12,color,4);c.restore();
+      if(!jelly)hint.textContent='落到 '+layers[next.z].name+' · '+key+(x>p.x+28?' + D':x<p.x-28?' + A':'')+'　松开方向键刹车';
+    }
+    if(jelly){
+      const message=stepHint(next);
+      if(hint.textContent!==message)hint.textContent=message;
+    }
   }
-  if(jelly){printClues();drawNoise();drawDrops()}
+  if(jelly){shortcutLight();printClues();drawNoise();drawDrops()}
   for(const a of trail){
     const t=point(a.x,a.y,a.z);
     c.save();
@@ -814,36 +870,24 @@ function draw(){
   }
   if(flash)line(foot.x-30*flash,foot.y,foot.x+30*flash,foot.y,white,4);
   for(let y=topEdge;y<bottom;y+=4)box(left,y,right-left,1,'#04031a1c');
-  if(!jelly){
-    c.save();c.translate(left+26,topEdge+24);
-    label('SIGNAL',0,28,32,white,true);
-    label('02  /  入景',126,26,18,ink);
-    if(session)label(session.record,270,26,16,white);
-    c.globalAlpha=1-.8*view;
-    label('A D  移动    W  往里跳    S  往外跳    SPACE  同层跳    SHIFT  侧视    R  重来',0,59,16);
-    c.restore();
-  }else{
-    // Left-to-right matches the expanded plates. The pointer travels with
-    // actual depth, not the requested destination of a jump.
-    c.save();c.translate(left+30,topEdge+30);
-    layers.forEach(({ink},i)=>{
-      c.save();c.translate(i*27,0);c.transform(1,.36,0,1,0,0);
-      box(0,0,18,25,dark);
-      c.strokeStyle=ink;c.lineWidth=1.5;c.strokeRect(0,0,18,25);
-      c.globalAlpha=clamp(1-Math.abs(p.z-i),0,1);
-      box(0,0,18,25,ink);c.restore();
-    });
-    const x=9+p.z*27;
-    c.beginPath();c.moveTo(x,36);c.lineTo(x-5,43);c.lineTo(x+5,43);
-    c.fillStyle=white;c.fill();c.restore();
-  }
+  c.save();c.translate(left+26,topEdge+24);
+  label('SIGNAL',0,28,32,white,true);
+  label(jelly?'02  /  水母':'02  /  入景',126,26,18,ink);
+  if(session)label(session.record,270,26,16,white);
+  c.globalAlpha=jelly&&jumps?0:1-.8*view;
+  label('A D  移动    W  往里跳    S  往外跳    SPACE  同层跳    SHIFT  侧视    R  重来',0,59,16);
+  c.restore();
   c.save();c.translate(right-232,topEdge+26);
-  if(!jelly)label((p.floor?layers[p.floor.z].name:'空中')+'    '+(checkpoint+1)+' / '+ledges.length,0,20,20,white);
+  const layer=layers.findIndex((_,z)=>onPlane({z}));
+  const location=jelly&&layer!==-1?'0'+(layer+1)+' '+layers[layer].name:p.floor?layers[p.floor.z].name:'空中';
+  label(location+'    '+(checkpoint+1)+' / '+ledges.length,0,20,20,white);
   for(let i=0;i<ledges.length;i++)box(i*24,31,19,4,i<=checkpoint?layers[(i===checkpoint?anchor:ledges[i]).z].ink:'#475177');
   if(jelly){
-    c.translate(-20,-4);
+    c.translate(-224,0);
+    box(-8,0,201,34,'#07122ad9');
+    label('INK  '+drops.filter(d=>d.taken).length+'/3',0,24,18);
     drops.forEach((d,i)=>{
-      const x=133+i*32,col=colors[2-d.z];
+      const x=107+i*32,col=colors[2-d.z];
       dot(x,17,10,col);if(!d.taken)dot(x,17,7,dark);
     });
   }
