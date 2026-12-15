@@ -690,29 +690,33 @@ function highlightRim(rim,standing){
 }
 // The first ordinary jump demonstrates the same solid-to-hollow transfer
 // used at the fork. The stamp follows the plate during a camera turn.
-function stamp(v,ink,filled,alpha){
+// Reuse the site's palette silhouette, offset inks and registration corners.
+function stamp(v,ink,fill,alpha){
   c.save();c.translate(v.x,v.y);c.globalAlpha=alpha;
-  c.beginPath();c.roundRect(-21,-11,42,22,5);
-  c.fillStyle=dark;c.fill();
-  c.lineWidth=1;c.strokeStyle=ink;
-  if(!filled){
-    c.setLineDash([5,4]);c.lineDashOffset=still?0:-clock*16;
-  }else glow(ink,8);
-  c.stroke();c.setLineDash([]);
-  for(const x of [-9,5]){
-    c.beginPath();c.moveTo(x,-6);c.lineTo(x+10,-6);
-    c.lineTo(x+5,6);c.lineTo(x-5,6);c.closePath();
-    c.strokeStyle=ink;c.lineWidth=2;c.stroke();
-    if(filled){
-      c.fillStyle=ink;c.fill();
-      if(!still){
-        c.save();c.clip();
-        const u=(clock*36)%54-27;
-        line(u,-7,u-6,7,white,4);c.restore();
-      }
-    }
+  c.beginPath();c.roundRect(-18,-17,36,34,8);c.fillStyle='#060f22de';c.fill();
+  const inset=fill===1?0:still?2:2+Math.sin(clock*4)*1.5;
+  for(const sx of [-1,1])for(const sy of [-1,1]){
+    const x=sx*(17+inset),y=sy*(15+inset);
+    line(x,y,x-sx*6,y,ink,2);line(x,y,x,y-sy*6,ink,2);
   }
-  c.restore();
+  c.scale(.51,.51);c.translate(-32,-32);
+  c.lineWidth=9;c.strokeStyle=dark;c.stroke(paletteShape);
+  c.fillStyle=dark;c.fill(paletteShape);
+  if(fill>0){
+    c.save();c.clip(paletteShape);
+    const y=61-60*fill;
+    box(0,y,64,64,ink);
+    if(fill<1)box(0,y,64,4,white);
+    else if(!still){
+      const x=(clock*54)%118-24;
+      line(x,0,x-26,64,'#ffffff85',8);
+    }
+    c.restore();
+    for(const [x,y] of [[17,25],[30,16],[45,20],[20,46]])dot(x,y,5,dark);
+  }
+  c.lineWidth=4;c.strokeStyle=fill?ink:white;
+  if(!fill)c.setLineDash([10,4]);
+  c.stroke(paletteShape);c.restore();
 }
 function printClues(){
   if(!shortcut)return;
@@ -725,7 +729,7 @@ function printClues(){
   const pulse=still?1:.83+.17*Math.cos(clock*4);
   const a=point(mid(source),source.y(mid(source)),source.z);
   const b=point(mid(dest),dest.y(mid(dest)),dest.z);
-  a.y+=23;b.y+=23;
+  a.y+=28;b.y+=28;
   if(!lesson&&anchor===shortcut&&start===null){
     // Keep the empty stamp clear of the runner in the front projection.
     b.x+=88*(1-view);
@@ -743,15 +747,21 @@ function printClues(){
     c.strokeStyle=ink;c.lineWidth=3;c.stroke(ghost);c.restore();
   }
   if(start===null||still||clock-start<1.35){
-    stamp(a,ink,true,pulse);
-    stamp(b,ink,t===1,pulse);
+    stamp(a,ink,1,pulse);
+    stamp(b,ink,clamp((t-.68)/.32,0,1),pulse);
     if(t>0&&t<1){
       const fly=u=>{
         const f=u*u*(3-2*u);
         return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f-32*Math.sin(Math.PI*u)};
       };
-      for(let i=3;i>0;i--)stamp(fly(Math.max(0,t-i*.055)),ink,true,.36/i);
-      stamp(fly(t),white,true,1);
+      // Split into the photograph's three inks, then register on the blank.
+      const spread=14*Math.sin(Math.PI*t);
+      for(let i=0;i<3;i++){
+        const pos=fly(t);
+        pos.x+=(i-1)*spread;pos.y+=(i===1?-1:.5)*spread;
+        c.save();c.translate(pos.x,pos.y);c.scale(.44,.44);c.translate(-32,-32);
+        glow(colors[i],9);c.globalAlpha=.86;c.fillStyle=colors[i];c.fill(paletteShape);c.restore();
+      }
     }else if(t===1&&!still){
       const f=(clock-start-.48)/.48;
       if(f<1){
@@ -769,7 +779,7 @@ function shortcutLight(){
   const ink=layers[shortcut.z].ink;
   const v=point(mid(shortcut),shortcut.y(mid(shortcut)),shortcut.z);
   const phase=still?.5:(clock*.85)%1;
-  c.save();c.globalAlpha=.55+.45*view;
+  c.save();c.globalAlpha=.88+.12*view;
   const halo=c.createRadialGradient(v.x,v.y,0,v.x,v.y,38);
   halo.addColorStop(0,ink+'ad');halo.addColorStop(1,ink+'00');
   box(v.x-38,v.y-38,76,76,halo);
@@ -786,28 +796,77 @@ function shortcutLight(){
   }
   c.restore();
 }
-function stepHint(next){
-  const keysFor=rim=>{
-    const jump=rim.z>anchor.z?'W':rim.z<anchor.z?'S':'空格';
-    const dx=mid(rim)-p.x;
-    return jump+(Math.abs(dx)<24?'':dx>0?' + D':' + A');
-  };
-  if(!p.floor)return p.shifted?'已换层 · 松开方向键刹车':'对准亮边后松开方向键刹车';
-  if(anchor===shortcut&&!drops[1].taken&&!imprint)
-    return keysFor(ledges[2])+'  回踩实心印记，补出橙墨下的台阶';
-  if(checkpoint===2&&shortcut){
-    if(imprint&&!drops[1].taken)return keysFor(imprint)+'  跳到新印出的台阶，收集橙墨';
-    if(looking())return keysFor(shortcut)+'  跳向金色双箭头，走近景捷径';
-    return keysFor(next)+'  沿亮边前进 · 按住 Shift 查看金色捷径';
+function lessonFor(next){
+  let rim=next,tip='';
+  if(anchor===shortcut&&!drops[1].taken&&!imprint){
+    rim=ledges[2];tip='想补橙墨？回踩那枚实心调色盘吧。';
+  }else if(checkpoint===2&&shortcut){
+    if(imprint&&!drops[1].taken){
+      rim=imprint;tip='新台阶印好了，去接住橙墨吧！';
+    }else if(looking()){
+      rim=shortcut;tip='看到金色双箭头了吗？那是条近路！';
+    }else tip='想抄近路？按住 Shift 找金色双箭头。';
+  }else if(checkpoint===0)tip='踩实心调色盘，看看空心的那枚！';
+  else if(checkpoint===1)tip='看，刚才的空位印出了新台阶！';
+  else if(next.id===ledges.length-1)tip='最后一跳，水母的伞顶就在前面！';
+  else if(junctions.has(next.id)&&!still)
+    tip=looking()?'亮边停住了，瞄准它再起跳。':'亮边会换层，按住 Shift 让它停住。';
+  else tip=complete()?'三色齐了！沿着亮边向上跳吧。':'对准亮边，松开方向键就能刹车。';
+  const d=rim.z-anchor.z,dx=mid(rim)-p.x;
+  const keys=(d>0?'W':d<0?'S':'空格')+(Math.abs(dx)<24?'':dx>0?' + D':' + A');
+  const move=d>0?'跳到离你更远的一层':d<0?'跳到离你更近的一层':'在同一层起跳';
+  return {keys,move,tip,rim};
+}
+function coach(foot,next){
+  if(!p.floor||view>.05&&view<.95)return;
+  const {keys,move,tip,rim}=lessonFor(next);
+  const message=keys+'  '+move+'。'+tip;
+  if(hint.textContent!==message)hint.textContent=message;
+  const start=checkpoint===1?lessonAt:checkpoint===2?printedAt:null;
+  if(!still&&start!==null&&clock-start<.55)return;
+  const paper='#fff7df',accent=layers[rim.z].ink;
+  const w=326,h=82;
+  // Choose the nearest free space above the head, moving sideways near the HUD.
+  const obstacles=[rim,...drops.filter(d=>!d.taken),...hazards.filter(n=>!n.spent)];
+  if(atFork())obstacles.push(shortcut,ledges[2],next);
+  const spots=obstacles.map(o=>typeof o.y==='function'?point(mid(o),o.y(mid(o)),o.z):point(o.x,o.y,o.z));
+  const head=foot.y-76;
+  let best=Infinity,x,y,side;
+  function consider(u,v,cost,dir=0){
+    if(v<topEdge+84||u<left+12||u+w>right-12)return;
+    for(const a of spots)if(a.x>u-34&&a.x<u+w+34&&a.y>v-42&&a.y<v+h+40)cost+=500;
+    if(cost<best){best=cost;x=u;y=v;side=dir}
   }
-  const keys=keysFor(next);
-  if(checkpoint===0)return keys+'  踩实心印记，让空心印记变成台阶';
-  if(checkpoint===1)return keys+'  跳上刚刚印出的中景台阶';
-  if(next.id===ledges.length-1)return keys+'  跳上伞盖，完成这一关';
-  if(junctions.has(next.id)&&!still)return keys+'  跳到'+layers[next.z].name+'亮边 · '+(looking()?'落点已锁定':'按住 Shift 锁定');
-  return keys+'  跳到'+layers[next.z].name+'亮边';
+  for(const rise of [0,45])for(const offset of [0,-105,105,-168,168]){
+    consider(foot.x-w/2+offset,head-h-rise,rise+Math.abs(offset)*.4);
+  }
+  for(const dir of [-1,1]){
+    const u=dir<0?foot.x-w-55:foot.x+55;
+    consider(u,Math.max(topEdge+84,foot.y-h-37),92,dir);
+    consider(u,Math.max(topEdge+84,foot.y-h+6),115,dir);
+  }
+  if(x===undefined)return;
+  c.save();c.translate(x,y);
+  const tail=clamp(foot.x-x,24,w-24);
+  const frame=new Path2D();
+  frame.moveTo(0,0);frame.lineTo(w-13,0);frame.lineTo(w,13);
+  if(side===-1){frame.lineTo(w,37);frame.lineTo(w+17,54);frame.lineTo(w,56)}
+  frame.lineTo(w,h);
+  if(!side){
+    frame.lineTo(tail+12,h);frame.lineTo(clamp(foot.x-x,-8,w+8),h+13);frame.lineTo(tail-10,h);
+  }
+  frame.lineTo(0,h);
+  if(side===1){frame.lineTo(0,56);frame.lineTo(-17,54);frame.lineTo(0,37)}
+  frame.closePath();
+  c.save();c.translate(4,4);c.fillStyle=accent;c.fill(frame);c.restore();
+  c.strokeStyle=dark;c.lineWidth=4;c.stroke(frame);c.fillStyle=paper;c.fill(frame);
+  box(12,10,92,30,dark);label(keys,20,31,17,accent);
+  label(move,115,32,18,dark);
+  c.font='600 16px "IBM Plex Mono"';c.fillStyle='#283143';c.fillText(tip,14,67,w-26);
+  c.restore();
 }
 function draw(){
+  hint.hidden=jelly&&!won;
   c.setTransform(unit,0,0,unit,-left*unit,-topEdge*unit);
   city();
   if(jelly)drawLink();
@@ -822,24 +881,19 @@ function draw(){
       if(imprint&&!drops[1].taken)highlightRim(imprint,false);
       else if(view>.01)highlightRim(shortcut,false);
     }
-    const tutorial=!jelly||checkpoint<2;
     const x=mid(next),y=next.y(x);
     const dest=point(x,y,next.z),d=next.z-anchor.z;
     const key=d>0?'W':d<0?'S':'SPACE';
     const color=layers[next.z].ink;
-    if(tutorial){
+    if(!jelly){
       const side=point(p.x,p.y,p.z);
       const offset=66*clamp((100-Math.abs(side.x-dest.x))/40,0,1)*clamp((120-Math.abs(side.y-dest.y))/40,0,1);
-      c.save();if(jelly)c.globalAlpha=1-view;c.translate(dest.x+offset,Math.max(56,dest.y-18+Math.sin(clock*5)*4));
+      c.save();c.translate(dest.x+offset,Math.max(56,dest.y-18+Math.sin(clock*5)*4));
       const width=key==='SPACE'?84:42;
       box(-width/2,-51,width,33,dark);box(-width/2,-51,width,3,color);
       label(key,-key.length*6,-27,20,color);
       line(-offset-8,-12,-offset,-4,color,4);line(-offset,-4,8-offset,-12,color,4);c.restore();
-      if(!jelly)hint.textContent='落到 '+layers[next.z].name+' · '+key+(x>p.x+28?' + D':x<p.x-28?' + A':'')+'　松开方向键刹车';
-    }
-    if(jelly){
-      const message=stepHint(next);
-      if(hint.textContent!==message)hint.textContent=message;
+      hint.textContent='落到 '+layers[next.z].name+' · '+key+(x>p.x+28?' + D':x<p.x-28?' + A':'')+'　松开方向键刹车';
     }
   }
   if(jelly){shortcutLight();printClues();drawNoise();drawDrops()}
@@ -868,6 +922,7 @@ function draw(){
     glow(red,11);line(798,359+dy,807,493+dy,red,5);glow(red,0);
     c.restore();
   }
+  if(jelly&&next)coach(foot,next);
   if(flash)line(foot.x-30*flash,foot.y,foot.x+30*flash,foot.y,white,4);
   for(let y=topEdge;y<bottom;y+=4)box(left,y,right-left,1,'#04031a1c');
   c.save();c.translate(left+26,topEdge+24);
@@ -875,7 +930,7 @@ function draw(){
   label(jelly?'02  /  水母':'02  /  入景',126,26,18,ink);
   if(session)label(session.record,270,26,16,white);
   c.globalAlpha=jelly&&jumps?0:1-.8*view;
-  label('A D  移动    W  往里跳    S  往外跳    SPACE  同层跳    SHIFT  侧视    R  重来',0,59,16);
+  label('A 左  D 右    W 跳到更远一层    S 跳到更近一层    空格 同层跳    SHIFT 侧看    R 重来',0,59,16);
   c.restore();
   c.save();c.translate(right-232,topEdge+26);
   const layer=layers.findIndex((_,z)=>onPlane({z}));

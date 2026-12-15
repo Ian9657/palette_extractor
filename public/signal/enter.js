@@ -29,7 +29,7 @@ export async function enter(stage, session) {
     dialog.className = 'signal-game';
     dialog.setAttribute('aria-label','SIGNAL · '+session.record);
     dialog.innerHTML = `
-        <canvas tabindex="0" autofocus aria-label="A D 移动，W S 跨层，空格跳跃，Shift 侧视，Esc 返回"></canvas>
+        <canvas tabindex="0" autofocus aria-label="A D 移动，W 跳到更远一层，S 跳到更近一层，空格跳跃，Shift 侧视，Esc 返回"></canvas>
         <div class="game-bar">
           <button id="hint" disabled></button>
           <button id="sound">M 声音开</button><button id="full">F 全屏 ⛶</button>
@@ -38,8 +38,8 @@ export async function enter(stage, session) {
         <div class="game-pad">
           <button data-game-key="KeyA">◀</button><button data-game-key="KeyD">▶</button>
           <button data-game-key="ShiftLeft">侧视</button>
-          <button data-game-key="KeyW">往里</button><button data-game-key="Space">跳</button>
-          <button data-game-key="KeyS">往外</button><button data-game-key="KeyR">重来</button>
+          <button data-game-key="KeyW">跳远一层</button><button data-game-key="Space">同层跳</button>
+          <button data-game-key="KeyS">跳近一层</button><button data-game-key="KeyR">重来</button>
         </div>`;
     const page = document.documentElement;
     const initialFullscreen = document.fullscreenElement;
