@@ -41,6 +41,10 @@ export async function enter(stage, session) {
           <button data-game-key="KeyW">跳远一层</button><button data-game-key="Space">同层跳</button>
           <button data-game-key="KeyS">跳近一层</button><button data-game-key="KeyR">重来</button>
         </div>`;
+    if (session.scene !== 'jelly') {
+        dialog.querySelector('[data-game-key="Space"]').remove();
+        dialog.querySelector('canvas').setAttribute('aria-label', '霓虹城市。W 跳远一层，S 跳近一层，A 向左，D 向右，Esc 返回');
+    }
     const page = document.documentElement;
     const initialFullscreen = document.fullscreenElement;
     const {scrollX,scrollY} = window;
