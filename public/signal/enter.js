@@ -1,3 +1,4 @@
+import {levels,curve} from './levels.js';
 // Loaded only after the player activates the lock. The page stays mounted.
 const styles = document.createElement('link');
 styles.rel = 'stylesheet';
@@ -13,6 +14,9 @@ export async function enter(stage, session) {
         session.scene === 'jelly' && import('./jelly/route.js')]);
     const startGame = await window.loadSignalGame();
     if (!session.valid()) return;
+    const level=levels.find(l=>l.scene===session.scene);
+    session.level=level;
+    session.rims=level.rims?.map(curve);
     const { textures } = session;
     for (const key of ['bg','primary','secondary','accent','text','k']) {
         // Use the current proof, normalised to the route's coordinate system.
@@ -41,10 +45,20 @@ export async function enter(stage, session) {
           <button data-game-key="KeyW">跳远一层</button><button data-game-key="Space">同层跳</button>
           <button data-game-key="KeyS">跳近一层</button><button data-game-key="KeyR">重来</button>
         </div>`;
-    if (session.scene !== 'jelly') {
+    if (session.scene === 'city') {
         dialog.querySelector('[data-game-key="Space"]').remove();
         dialog.querySelector('canvas').setAttribute('aria-label', '霓虹城市。W 跳远一层，S 跳近一层，A 向左，D 向右，Esc 返回');
     }
+    const back=dialog.querySelector('.return-proof');
+    if(session.campaign)back.textContent='↩ 选关';
+    const advance=document.createElement('button');
+    const last=level===levels.at(-1);
+    advance.className='advance';
+    advance.textContent=last?'完成 · 回到选关':'下一关  →  '+levels[levels.indexOf(level)+1].title;
+    advance.hidden=true;
+    dialog.append(advance);
+    session.onWin=won=>{advance.hidden=!won};
+    let onward=false;
     const page = document.documentElement;
     const initialFullscreen = document.fullscreenElement;
     const {scrollX,scrollY} = window;
@@ -62,6 +76,7 @@ export async function enter(stage, session) {
         dialog.showModal();
         stop = startGame(dialog, session);
         const exit = new Promise(resolve => {
+            advance.onclick=()=>{onward=true;resolve()};
             dialog.oncancel = e => {e.preventDefault();resolve()};
             dialog.querySelector('.return-proof').onclick = resolve;
         });
@@ -70,6 +85,12 @@ export async function enter(stage, session) {
         stop(); stop = null;
         if (!initialFullscreen && document.fullscreenElement) await document.exitFullscreen();
         await zoom(true);
+        if(onward&&!session.campaign){
+            const url=new URL('./play.html',import.meta.url);
+            if(!last)url.hash=levels[levels.indexOf(level)+1].scene;
+            location.href=url.href;
+        }
+        return onward;
     } finally {
         stop?.();
         dialog.close();

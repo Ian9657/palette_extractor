@@ -361,9 +361,13 @@
     lock.textContent = 'SIGNAL LOCKED';
     stage.appendChild(lock);
 
-    // Only these two unmodified records have a verified route. Comparing
+    // Only these six unmodified records have a verified route. Comparing
     // role colours as well as source pixels rules out swaps and recalled themes.
     const routes = {
+        '678C330B': ['concert', '#222223#C5CAD4#4EA1CE#5A6C5C#F1EEE3'],
+        '5317D719': ['garage', '#DEE2E2#828583#908009#342D2A#020202'],
+        '0BCCDCD9': ['dog', '#030203#645343#B1997E#232125#E1CFB9'],
+        '78D8578D': ['blossom', '#240C22#739C9C#99408F#BCDCCC#E5F6F1'],
         '3DBA1134': ['jelly', '#0B2C65#9C451A#3875DA#ED6304#F4A30A'],
         '3C0EC608': ['city', '#3E403B#F4DC4A#E65F4C#66ECF4#ECF2ED']
     };
@@ -389,7 +393,7 @@
         const scene = playableScene();
         portal.hidden = !scene;
         if (scene) {
-            const name = scene === 'jelly' ? 'Jellyfish' : 'Neon City';
+            const name = currentImgEl.alt || scene;
             portal.setAttribute('aria-label', 'Signal locked — play ' + name);
             portal.title = 'Enter the print · ' + name;
         }

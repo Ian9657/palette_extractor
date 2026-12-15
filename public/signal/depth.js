@@ -61,10 +61,16 @@ function line(x,y,u,v,color,width=1){
 }
 function glow(color,r){c.shadowBlur=r;c.shadowColor=color}
 const red='#ff586d';
+const level=session?.level;
+const chapter=!!level?.rims;
 const jelly=session?session.scene==='jelly':Boolean(window.jellyRoute);
+const manual=jelly||chapter;
+const garage=level?.scene==='garage';
+const blossom=level?.scene==='blossom';
+let carried=false,lit=false,offset=0;
 // Shift the baked rims by the difference between the demo and proof crops.
-const dy=session?(jelly?83:125)-session.cropTop:0;
-const layers=jelly?[
+const dy=session?(level?.crop??(jelly?83:125))-session.cropTop:0;
+const layers=manual?[
   {name:'近景',ink:'#ffe270',files:['text']},
   {name:'中景',ink:'#ff8553',files:['accent']},
   {name:'远景',ink:'#62efff',files:['primary']}
@@ -74,12 +80,18 @@ const layers=jelly?[
   {name:'远景',ink:cyan,files:['accent']}
 ];
 const colors=session?.colors||(jelly?['#3875DA','#ED6304','#F4A30A']:['#66ECF4','#E65F4C','#F4DC4A']);
+if(chapter){
+  layers[0].files=['text','secondary'];
+  layers[1].files=['primary'];
+  layers[2].files=['accent'];
+  layers.forEach((layer,i)=>layer.ink=level.inks[i]);
+}
 const still=session?.still??matchMedia('(prefers-reduced-motion:reduce)').matches;
 let actor;
 try{actor=createPlayer?.(colors,still)}catch(error){console.warn('Using flat runner',error)}
 // Coordinates traced on the original 1280 × 720 separations.
 // The rim bridges small gaps between letters on a single sign.
-const ledges=((jelly && window.jellyRoute) || [
+const ledges=(session?.rims||(jelly && window.jellyRoute) || [
   [0,242,338,201,282],[1,466,523,392,394],[2,639,704,420,415],
   [1,917,1008,530,488],[0,1042,1093,374,354],
   [1,1036,1135,276,211],[0,1141,1253,129,103]
@@ -126,10 +138,13 @@ let anchor;
 const hazards=jelly?(window.jellyNoise||[]).map(n=>({...n,y:n.y+dy,spent:false})):[];
 let link=null,knock=0;
 function connect(id,observed=false){
-  if(!observed&&needsView(id))return;
+  if(!observed&&needsView(id)){
+    offset=level?.align?.[id]*106||0;
+    return;
+  }
   const next=route[id+1];
-  if(jelly&&next)available.add(next);
-  if(!jelly||!next||next.open===1)return;
+  if(manual&&next)available.add(next);
+  if(!manual||!next||next.open===1)return;
   if(still){next.grow(1);return}
   link={from:anchor,next,age:0};
 }
@@ -166,9 +181,10 @@ const mid=s=>s.centre;
 const blank=shortcut?copyRim():null;
 const route=shortcut?[...ledges.slice(0,3),shortcut,ledges[2],blank,...ledges.slice(5)]:ledges;
 const available=new Set();
-function supports(){return jelly?[...available]:route}
+function supports(){return manual?[...available]:route}
 function needsView(id){
-  return shortcut&&(id===2||id===5)&&!available.has(route[id+1]);
+  const inspect=chapter?level.inspect?.includes(id)||level.align?.[id]:shortcut&&(id===2||id===5);
+  return !!inspect&&!available.has(route[id+1]);
 }
 function copyRim(){
   const source=ledges[2],ink=drops[1],centre=ink.x;
@@ -194,6 +210,8 @@ function spark(x,y,z,col,n){
 const keys=new Set();
 let p,checkpoint,won,clock=0,view=0,cam=-335,camZ=0,lift=0,turn=0,viewSpeed=0,flash=0,trail=[],falls=0;
 function restart(){
+  carried=lit=false;offset=0;
+  session?.onWin?.(false);
   lessonAt=printedAt=null;
   available.clear();available.add(route[0]);
   link=null;
@@ -203,17 +221,17 @@ function restart(){
 }
 function spawn(id,floor=route[id]){
   // A direction held through a fall must not walk the new spawn off again.
-  if(jelly)for(const key of ['KeyA','KeyD','ArrowLeft','ArrowRight'])keys.delete(key);
+  if(manual)for(const key of ['KeyA','KeyD','ArrowLeft','ArrowRight'])keys.delete(key);
   anchor=floor;knock=0;connect(id);
   checkpoint=id;buffer=null;burst=[];flash=0;
   const x=mid(floor);
   p={x,y:floor.y(x),z:floor.z,from:floor.z,target:floor.z,vx:0,vy:0,
-    facing:1,floor,phase:1,coyote:jelly?.15:.1,shifted:false,flight:0,queued:0};
+    facing:1,floor,phase:1,coyote:manual?.15:.1,shifted:false,flight:0,queued:0};
   trail=[];won=false;
 }
 restart();
 function leap(d){
-  if(!jelly){
+  if(!manual){
     if(won||!p.floor)return;
     const next=route[checkpoint+1];
     if(next.z!==p.z+d){
@@ -227,7 +245,7 @@ function leap(d){
   if((p.floor||p.coyote>0)&&needsView(checkpoint)){buffer=null;return}
   if(won||p.target+d<0||p.target+d>2)return;
   if(!p.floor&&p.coyote<=0){
-    if(!jelly)return;
+    if(!manual)return;
     // A late input belongs to the next jump, not to a last-frame layer switch.
     const imminent=p.vy>0&&supports().some(s=>s.z===p.target&&p.x>=s.l-9&&p.x<=s.r+9&&
       s.y(p.x)>=p.y&&s.y(p.x)-p.y<p.vy*.11+9);
@@ -306,11 +324,19 @@ function update(real){
   const crossing=p.from!==p.target&&!p.floor?Math.sin(Math.PI*p.phase):0;
   turn+=(crossing-turn)*(1-Math.exp(-real*(crossing?6:8)));
   lift+=(clamp(146-p.y,0,160)-lift)*(1-Math.exp(-real*9));
-  if(jelly){
+  let dir=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
+  if(manual){
     advanceLink(dt);
     if(p.floor&&needsView(checkpoint)&&looking()&&view>=.72){
-      connect(checkpoint,true);
-      tone(430,810,.18);
+      if(blossom){
+        const before=offset;
+        offset=clamp(offset+dir*real*170,-145,145);
+        if(offset*before<=0||Math.abs(offset)<9)offset=0;
+      }
+      if(!offset){connect(checkpoint,true);tone(430,810,.18)}
+    }
+    if(blossom&&looking()&&p.floor){
+      dir=0;p.vx=0;
     }
     if(complete())reveal=Math.min(1,reveal+dt*1.6);
     for(const a of burst){a.x+=dt*a.vx;a.y+=dt*a.vy;a.vy+=510*dt;a.life-=dt}
@@ -323,8 +349,7 @@ function update(real){
     }
   }
   if(won)return;
-  const dir=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'));
-  if(!jelly)return cityStep(dt,dir);
+  if(!manual)return cityStep(dt,dir);
   knock=Math.max(0,knock-dt);
   // Give the impact a short impulse, then ease steering back in.
   const steering=(jelly&&p.floor&&!dir?6800:3400)*dt*clamp(1-knock/.065,0,1);
@@ -334,10 +359,18 @@ function update(real){
     const pad=supports().find(s=>s!==p.departed&&s.z===p.target&&Math.abs(mid(s)-p.x)<24&&s.y(p.x)>p.y);
     if(pad){p.vx=0;p.x+=(mid(pad)-p.x)*Math.min(1,dt*8)}
   }
+  // The middle lessons let the player steer but brake at the intended rim.
+  const target=route[checkpoint+1];
+  if(chapter&&!p.floor&&target&&p.target===target.z){
+    const dx=mid(target)-p.x;
+    if(Math.abs(dx)<Math.max(3,Math.abs(p.vx*dt))||(!dir&&Math.abs(dx)<46)){
+      p.vx=0;p.x+=dx*Math.min(1,dt*17);
+    }
+  }
   const oldX=p.x,oldY=p.y;
   p.x=clamp(p.x+p.vx*dt,0,1280);
   // A premature jump with a direction held should not walk off the rim.
-  if(p.floor&&needsView(checkpoint)){
+  if(p.floor&&(chapter||needsView(checkpoint))){
     if(p.x<p.floor.l||p.x>p.floor.r)p.vx=0;
     p.x=clamp(p.x,p.floor.l,p.floor.r);
   }
@@ -346,7 +379,7 @@ function update(real){
   if(p.floor&&(p.x<p.floor.l-7||p.x>p.floor.r+7)){
     // Landing tolerance is wider than the walk-off margin. Do not
     // immediately recapture the ledge the runner just left.
-    if(jelly)p.departed=p.floor;
+    if(manual)p.departed=p.floor;
     p.floor=null;p.flight=0;p.queued=0;
   }
   if(p.floor){p.y=p.floor.y(p.x);return}
@@ -359,18 +392,26 @@ function update(real){
     tone(530,complete()?1860:960,.32);
   }
   for(const s of supports()){
+    if(chapter&&s!==anchor&&s!==target)continue;
+    // A downward turn can put the next arc directly below the launch edge.
+    if(chapter&&s===anchor&&target.z===anchor.z&&target.y(p.x)>anchor.y(p.x)&&
+       p.x>=target.l&&p.x<=target.r)continue;
     if(s===p.departed||s.z!==p.target||p.phase<1||p.x<s.l-9||p.x>s.r+9)continue;
     if(oldY>s.y(oldX)+1||p.y<s.y(p.x)||p.vy<0)continue;
-    if(jelly){
+    if(manual){
       p.x=clamp(p.x,s.l,s.r);
       spark(p.x,s.y(p.x),s.z,layers[s.z].ink,10);
     }
-    p.departed=null;p.floor=s;p.y=s.y(p.x);p.vy=0;p.coyote=jelly?.15:.1;
+    p.departed=null;p.floor=s;p.y=s.y(p.x);p.vy=0;p.coyote=manual?.15:.1;
     // An early visit to the third rim cannot count as the return trip.
     if(s===route[checkpoint+1])checkpoint++;
     else if(s!==anchor)checkpoint=s===ledges[2]&&printedAt===null?2:route.lastIndexOf(s);
     if(shortcut&&checkpoint===1&&lessonAt===null)lessonAt=clock;
     if(shortcut&&checkpoint===4&&printedAt===null)printRim();
+    if(garage&&checkpoint===4&&!lit)carried=true;
+    if(garage&&checkpoint===8&&carried){
+      carried=false;lit=true;spark(p.x,p.y,p.z,'#ffcb38',26);
+    }
     anchor=s;connect(checkpoint);
     flash=.6;won=checkpoint===route.length-1;
     tone(160,won?1400:280+checkpoint*48,won?.7:.13);
@@ -385,7 +426,7 @@ function matrix(z){
   const t=turn*.32,side=view*view*(3-2*view);
   const sx=1.32-.44*t,sy=1.13-.34*t,shear=-.10*t;
   const focusX=640+1.32*(p.x-640-cam)+16*(p.z-camZ);
-  const align=jelly?(1-t)**2:0;
+  const align=manual?(1-t)**2:0;
   let focusY=1.13*p.y-24+lift+16*camZ-32*(p.z-camZ)+(jelly?clamp((240-p.y)*.25,0,35):0);
   focusY=Math.max(jelly?144:166,focusY);
   const depth=32+116*t-29*align;
@@ -405,18 +446,28 @@ function world(z){
 function point(x,y,z){return new DOMPoint(x,y).matrixTransform(matrix(z))}
 function city(){
   const sky=c.createLinearGradient(0,0,0,720);
-  sky.addColorStop(0,jelly?'#031636':'#080c22');
-  sky.addColorStop(.52,jelly?'#073c79':'#352160');
-  sky.addColorStop(1,jelly?'#031126':'#080a20');
+  sky.addColorStop(0,chapter?'#0a0f1d':jelly?'#031636':'#080c22');
+  sky.addColorStop(.52,chapter?'#16243a':jelly?'#073c79':'#352160');
+  sky.addColorStop(1,chapter?'#0a1121':jelly?'#031126':'#080a20');
   box(left,topEdge,right-left,bottom-topEdge,sky);
+  if(chapter){
+    c.save();c.globalAlpha=.21;
+    c.drawImage(photo,left,topEdge,right-left,bottom-topEdge);c.restore();
+  }
   c.save();world(2.45);
-  if(jelly){
+  if(chapter){
+    c.globalAlpha=.68;c.drawImage(textures.bg,0,0);
+  }else if(jelly){
     c.globalAlpha=.28;c.drawImage(textures.bg,0,0);
     c.globalAlpha=.22;c.drawImage(textures.secondary,0,0);
   }else{c.globalAlpha=.09;c.drawImage(textures.bg,0,0)}
   c.globalAlpha=.83;c.drawImage(textures.k,0,0);
   c.restore();
-  for(let j=0;j<160;j++){
+  if(chapter&&view<1){
+    c.save();world(1);c.globalAlpha=.62*(1-view);
+    c.drawImage(photo,0,0,1280,720);c.restore();
+  }
+  for(let j=0;j<(chapter?0:160);j++){
     const y=(j*193+clock*295)%(bottom-topEdge+30)+topEdge;
     const x=(j*303.3-(jelly?0:y*.12)-cam*.2+right-left+20)%(right-left+20)+left;
     if(jelly){
@@ -437,6 +488,7 @@ function city(){
     }
     c.globalAlpha=(.73-.24*Math.min(distance,2))*(1-.34*clamp(p.z-z,0,1));
     if(jelly)c.globalAlpha=(z===2?.45:.96)-Math.min(1,distance)*(.16+.23*view);
+    if(chapter)c.globalAlpha=.47+.37*view-.23*Math.min(1,distance);
     for(const file of files)c.drawImage(textures[file],0,0);
     c.globalAlpha=1;
     c.restore();
@@ -758,6 +810,16 @@ function shortcutLight(){
   c.restore();
 }
 function lessonFor(rim){
+  if(chapter){
+    if(needsView(checkpoint)){
+      if(blossom&&looking())return {keys:offset>0?'A':'D',move:'按住方向键，让两片花瓣重合'};
+      return {keys:'Shift',move:blossom?'按住侧看，找两片花瓣':'按住侧看，找转弯的落点'};
+    }
+    const jump=rim.z>anchor.z?'W':rim.z<anchor.z?'S':'空格';
+    const dx=mid(rim)-p.x;
+    const keys=jump+(Math.abs(dx)<28?'':dx>0?' + D':' + A');
+    return {keys,move:level.hints[checkpoint]};
+  }
   const d=rim.z-anchor.z,dx=mid(rim)-p.x;
   const jump=d>0?'W':d<0?'S':'空格';
   const keys=jump+(!jelly||Math.abs(dx)<24?'':dx>0?' + D':' + A');
@@ -843,23 +905,63 @@ function coach(foot,rim){
   c.font='600 16px "IBM Plex Mono"';c.fillStyle='#283143';if(tip)c.fillText(tip,14,64,w-26);
   c.restore();
 }
+function sceneEffects(foot,next){
+  c.save();
+  const pos=s=>point(mid(s),s.y(mid(s)),s.z);
+  if(garage){
+    const gold='#ffcf38';
+    for(const id of [4,8]){
+      const v=pos(route[id]),on=id===4?!carried&&!lit:lit;
+      c.strokeStyle=gold;c.lineWidth=2;glow(gold,on?18:0);
+      dot(v.x,v.y-26,12,on?gold:dark);c.stroke();glow(gold,0);
+      if(on)dot(v.x-3,v.y-30,4,white);
+    }
+    if(carried){glow(gold,14);dot(foot.x-24*p.facing,foot.y-27,8,gold);dot(foot.x-26*p.facing,foot.y-29,3,white)}
+    if(lit){
+      const a=pos(route[8]),b=pos(route[9]);
+      const gradient=c.createLinearGradient(a.x,a.y,b.x,b.y);
+      gradient.addColorStop(0,'#ffec7db0');gradient.addColorStop(1,'#ffdc4812');
+      c.fillStyle=gradient;c.beginPath();c.moveTo(a.x,a.y-26);c.lineTo(b.x-55,b.y);c.lineTo(b.x+55,b.y);c.fill();
+    }
+  }
+  if(blossom&&needsView(checkpoint)&&view>.7){
+    const v=pos(next);
+    for(const shift of [0,offset]){
+      c.beginPath();
+      for(let i=0;i<100;i++){
+        const a=i*Math.PI/50,r=17+5*Math.cos(5*a);
+        c.lineTo(v.x+shift+r*Math.cos(a),v.y+r*Math.sin(a));
+      }
+      c.closePath();c.lineWidth=3;c.strokeStyle=shift?'#ffc2ea':white;
+      c.fillStyle=shift?'#ec5ec998':'#160b2699';c.fill();c.stroke();
+    }
+  }
+  if(level.scene==='concert'&&next){
+    const v=pos(next);
+    const beam=c.createLinearGradient(v.x,topEdge,v.x,v.y);
+    beam.addColorStop(0,'#c4f5ff00');beam.addColorStop(1,'#dcfaff42');
+    c.fillStyle=beam;c.beginPath();c.moveTo(v.x-140,topEdge);c.lineTo(v.x-38,v.y);c.lineTo(v.x+38,v.y);c.fill();
+  }
+  c.restore();
+}
 function draw(){
   hint.hidden=true;
   c.setTransform(unit,0,0,unit,-left*unit,-topEdge*unit);
   city();
-  if(jelly)drawLink();
+  if(manual)drawLink();
   const foot=point(p.x,p.y,p.z);
   depthGuide();
   const next=route[checkpoint+1];
   const ink=layers[p.target].ink;
   drawSteps(next);
-  if(!jelly&&next){
+  if(!manual&&next){
     const v=point(mid(next),next.y(mid(next)),next.z);
     const y=v.y-19+(still?0:3*Math.sin(clock*4));
     c.save();glow(layers[next.z].ink,8);
     line(v.x-8,y-5,v.x,y+2,white,3);line(v.x,y+2,v.x+8,y-5,white,3);
     c.restore();
   }
+  if(chapter)sceneEffects(foot,next);
   if(jelly){shortcutLight();printClues();drawNoise();drawDrops()}
   for(const a of trail){
     const t=point(a.x,a.y,a.z);
@@ -882,12 +984,17 @@ function draw(){
   glow('#040217',6);runner(size);c.restore();
   if(next)coach(foot,next);
   for(let y=topEdge;y<bottom;y+=4)box(left,y,right-left,1,'#04031a1c');
+  if(chapter){
+    const veil=c.createLinearGradient(0,topEdge,0,topEdge+115);
+    veil.addColorStop(0,'#040918e8');veil.addColorStop(.5,'#04091894');veil.addColorStop(1,'#04091800');
+    box(left,topEdge,right-left,115,veil);
+  }
   c.save();c.translate(left+26,topEdge+24);
   label('SIGNAL',0,28,32,white,true);
-  label(jelly?'02  /  水母':'01  /  霓虹城市',126,26,18,ink);
+  label(level?level.number+'  /  '+level.title:jelly?'06  /  水母':'01  /  霓虹城市',126,26,18,ink);
   if(session)label(session.record,320,26,16,white);
   c.globalAlpha=jumps?0:1-view;
-  if(!jelly)label('W 跳远一层    S 跳近一层    A 向左    D 向右',0,59,16);
+  if(!manual)label('W 跳远一层    S 跳近一层    A 向左    D 向右',0,59,16);
   else label('A 左  D 右    W 跳到更远一层    S 跳到更近一层    空格 同层跳    SHIFT 侧看    R 重来',0,59,16);
   c.restore();
   c.save();c.translate(right-232,topEdge+26);
@@ -906,6 +1013,14 @@ function draw(){
   }
   c.restore();
   if(won){
+    session?.onWin?.(true);
+    if(level){
+      box(left,topEdge,right-left,bottom-topEdge,'#04061c88');
+      box(380,277,520,160,dark);box(380,277,520,4,ink);
+      label(level.number+'  /  '+level.title+'  ·  完成',416,348,34,white,true);
+      label((jelly?'油墨 '+drops.filter(d=>d.taken).length+'/3   ·   ':'')+jumps+' 跳    /    R 重新出发',416,399,18,ink);
+      return;
+    }
     box(left,topEdge,right-left,bottom-topEdge,'#04061ca8');box(366,280,548,150,dark);
     label(jelly?(complete()?'TRUE COLOURS':'SURFACE REACHED'):'霓虹城市  ·  通关',416,352,48,yellow,true);
     label((jelly?jumps+' 跳 · '+drops.filter(d=>d.taken).length+'/3 色'+'   /   坠落 '+falls+' 次':'你穿过了照片里的三层街景')+'   /   R 重新出发',426,395,19);

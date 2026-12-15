@@ -1,0 +1,24 @@
+*{box-sizing:border-box}
+body{margin:0;background:#080e1b;color:#f9f2de;font:14px "IBM Plex Mono",monospace}
+main{width:min(1120px,91vw);margin:auto;padding:3vh 0}
+header,footer,section,.caption{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header,footer{font-size:12px;color:#a9b8cb;letter-spacing:.05em}
+header{border-bottom:1px solid #334154;padding-bottom:14px}
+section{margin:3vh 0}
+a{color:#91edf4;text-decoration:none}
+h1{font:700 clamp(52px,6vw,92px)/.94 'Chakra Petch',sans-serif;margin:0;letter-spacing:-.04em}
+h1 span{color:#fadc56}
+p{margin:12px 0 0;color:#bfd0dc}
+button{font:inherit;color:inherit;cursor:pointer;border:none}
+#begin{background:#fadc56;color:#121521;font-weight:bold;padding:15px 22px}
+#levels{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.card{background:#101a2c;padding:0;text-align:left;position:relative;border-bottom:2px solid var(--ink)}
+.card img{width:100%;height:clamp(122px,20vh,220px);object-fit:cover;display:block}
+.caption{padding:13px 16px;gap:5px}
+.caption strong{font-size:18px}
+.caption b{color:var(--ink);margin-right:12px}
+.caption small{width:100%;color:#b5c6d7;font-size:13px}
+.card:hover,.card:focus-visible,#begin:hover{outline:2px solid #f9f2de;outline-offset:3px}
+footer{margin-top:22px}
+#notice:not(:empty){position:fixed;inset:0;display:grid;place-items:center;background:#080e1be8;color:#ffe57a}
+@media(max-width:780px){#levels{grid-template-columns:repeat(2,1fr);gap:12px}.caption{padding:10px}.caption strong{font-size:15px}.caption b{margin-right:6px}}

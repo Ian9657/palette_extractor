@@ -45,3 +45,7 @@ dialog.signal-game {
     .signal-game #hint { position: absolute; top: 100%; left: 0; padding: 4px; }
     .signal-game canvas { height: calc(100% - 144px); margin-top: 86px; }
 }
+.signal-game .advance {
+    position:absolute;left:50%;top:65%;transform:translateX(-50%);
+    background:#ffea74;color:#0a0d21;padding:14px 24px;font-size:16px;
+}
