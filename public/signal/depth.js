@@ -186,12 +186,9 @@ const drops=jelly?[2,4,5].map((id,i)=>{
 }):[];
 // The fork can reprint its own contour beneath the missed middle ink.
 // Keep it separate from the rotating route, but share landing five's exit.
-let missedInk=false,imprint=null,observe=0,printedAt=0;
+let missedInk=false,imprint=null,lessonAt=null,printedAt=null;
 const mid=s=>s.centre;
 const blank=shortcut?copyRim():null;
-function canPrint(){
-  return missedInk&&!imprint&&!drops[1].taken&&anchor===ledges[2];
-}
 function copyRim(){
   const source=ledges[2],ink=drops[1],centre=ink.x;
   const height=source.y(mid(source));
@@ -217,7 +214,7 @@ function spark(x,y,z,col,n){
 const keys=new Set();
 let p,checkpoint,won,clock=0,view=0,cam=-335,camZ=0,lift=0,turn=0,viewSpeed=0,flash=0,trail=[],falls=0;
 function restart(){
-  missedInk=false;imprint=null;observe=0;
+  missedInk=false;imprint=null;lessonAt=printedAt=null;
   link=null;
   for(const [id,pair] of junctions){
     ledges[id]=pair[0];pair[1].grow(0);
@@ -299,8 +296,6 @@ function update(real){
   turn+=(crossing-turn)*(1-Math.exp(-real*(crossing?6:8)));
   lift+=(clamp(146-p.y,0,160)-lift)*(1-Math.exp(-real*9));
   if(jelly){
-    if(shortcut&&p.floor===shortcut&&!drops[1].taken&&!imprint)observe+=real;
-    if(p.floor&&canPrint()&&looking()&&view>.65)printRim();
     advanceLink(dt);
     advanceJunction(dt);
     if(complete())reveal=Math.min(1,reveal+dt*1.6);
@@ -355,7 +350,11 @@ function update(real){
       spark(p.x,s.y(p.x),s.z,layers[s.z].ink,10);
     }
     p.departed=null;p.floor=s;p.y=s.y(p.x);p.vy=0;p.coyote=jelly?.15:.1;
-    if(s===shortcut&&!drops[1].taken)missedInk=true;
+    if(shortcut){
+      if(s===ledges[1]&&lessonAt===null)lessonAt=clock;
+      if(s===shortcut&&!drops[1].taken)missedInk=true;
+      if(s===ledges[2]&&missedInk&&!imprint&&!drops[1].taken)printRim();
+    }
     anchor=s;connect(s.id);
     checkpoint=s.id;flash=.6;won=s.id===ledges.length-1;
     tone(160,won?1400:280+s.id*48,won?.7:.13);
@@ -499,6 +498,7 @@ function drawContour(s,ink,active){
 function drawLink(){
   if(!link)return;
   const {from,next,age}=link;
+  if(shortcut&&from===ledges[1]&&next===ledges[2])return;
   if(age<.22&&view>.05)return;
   const a=point(mid(from),from.y(mid(from)),from.z);
   const b=point(mid(next),next.y(mid(next)),next.z);
@@ -568,7 +568,9 @@ function drawRims(z,distance,ink){
       c.globalAlpha=active?1:1-.36*clamp(distance,0,1);
       const col=(!jelly&&!s.id)||(jelly&&active)?white:ink;
       if(jelly){
-        c.save();drawContour(s,ink,active);c.restore();continue;
+        c.save();
+        if(shortcut&&s===ledges[2]&&lessonAt===null&&checkpoint<2)c.globalAlpha*=.2;
+        drawContour(s,ink,active);c.restore();continue;
       }
       line(s.l,s.y(s.l),s.r,s.y(s.r),dark,10);
       glow(ink,active?16:5);line(s.l,s.y(s.l),s.r,s.y(s.r),col,5);glow(col,0);
@@ -686,78 +688,55 @@ function highlightRim(rim,standing){
   }
   c.restore();
 }
-// One solid and one empty registration mark. Both stay on the middle
-// plate when the camera turns, even while the runner is in the foreground.
-function printClues(){
-  if(!missedInk||drops[1].taken||!atFork())return;
-  const source=ledges[2],col=layers[source.z].ink;
-  const pulse=still?1:.9+.1*Math.cos(clock*4);
-  c.save();
-  if(imprint){
-    const t=(clock-printedAt)/.32;
-    if(!still&&t<1){
-      const a=point(mid(source),source.y(mid(source)),source.z);
-      const b=point(mid(blank),blank.y(mid(blank)),blank.z);
-      glow(col,10);
-      for(let i=0;i<4;i++){
-        const u=clamp(t-i*.065,0,1);
-        dot(a.x+(b.x-a.x)*u,a.y+(b.y-a.y)*u,5-i,white);
-      }
-    }
-    c.restore();return;
-  }
-  for(const rim of [source,blank]){
-    const empty=rim===blank;
-    c.beginPath();
-    for(let x=rim.l;x<=rim.r;x+=2){
-      const v=point(x,rim.y(x),rim.z);
-      c.lineTo(v.x,v.y);
-    }
-    c.setLineDash(empty?[5,4]:[]);
-    c.strokeStyle=dark;c.lineWidth=6;c.stroke();
-    c.strokeStyle=col;c.lineWidth=3;c.stroke();c.setLineDash([]);
-    const v=point(mid(rim),rim.y(mid(rim)),rim.z);
-    // The foreground runner overlaps the blank in the frontal projection.
-    const offset=empty&&anchor===shortcut?110*(1-view):0;
-    if(offset>24){
-      line(v.x,v.y,v.x+offset,v.y+22,dark,5);
-      line(v.x,v.y,v.x+offset,v.y+22,col,2);
-    }
-    c.save();c.translate(v.x+offset,v.y+22);c.scale(1.4,1.4);
-    c.globalAlpha=pulse;
-    box(-17,-9,34,18,dark);
-    // Two slanted cuts repeat on both halves, independent of hue.
-    for(const x of [-8,5]){
-      c.beginPath();c.moveTo(x,-5);c.lineTo(x+8,-5);
-      c.lineTo(x+4,5);c.lineTo(x-4,5);c.closePath();
-      c.strokeStyle=col;c.lineWidth=2;c.stroke();
-      if(!empty){c.fillStyle=canPrint()?white:col;c.fill()}
-    }
-    c.restore();
+// The first ordinary jump demonstrates the same solid-to-hollow transfer
+// used at the fork. The stamp follows the plate during a camera turn.
+function stamp(v,ink,filled,alpha){
+  c.save();c.translate(v.x,v.y);c.globalAlpha=alpha;
+  c.beginPath();c.roundRect(-21,-11,42,22,5);
+  c.fillStyle=dark;c.fill();
+  for(const x of [-9,5]){
+    c.beginPath();c.moveTo(x,-6);c.lineTo(x+10,-6);
+    c.lineTo(x+5,6);c.lineTo(x-5,6);c.closePath();
+    c.strokeStyle=ink;c.lineWidth=2;c.stroke();
+    if(filled){c.fillStyle=ink;c.fill()}
   }
   c.restore();
 }
-function forkCue(foot){
-  if(!p.floor||!atFork()||won||anchor===shortcut||canPrint())return;
-  const printed=imprint&&!drops[1].taken;
-  const side=view>.5;
-  const target=printed?imprint:shortcut;
-  const x=mid(target);
-  const mark=side||printed?point(x,target.y(x),target.z):foot;
-  const col=layers[target.z].ink;
-  const text=printed?'中景 · 新印迹':side?'近景 · 金色捷径':'按住 Shift 看岔路';
-  c.save();
-  c.globalAlpha=Math.abs(view*2-1);
-  c.font='600 16px "IBM Plex Mono"';
-  const width=Math.ceil(c.measureText(text).width)+24;
-  const onRight=side&&printed;
-  const end=onRight?mark.x+50+width:Math.max(left+width+12,mark.x-(side?50:76));
-  const y=mark.y-(side?12:52);
-  line(onRight?end-width:end,y,mark.x+(onRight?24:side?-24:-28),mark.y-(side?0:26),col,2);
-  box(end-width,y-17,width,34,dark);
-  box(end-width,y-17,3,34,col);
-  label(text,end-width+12,y+5,16,col);
-  c.restore();
+function printClues(){
+  if(!shortcut)return;
+  const lesson=checkpoint===1||checkpoint===0&&lessonAt===null;
+  if(!lesson&&(!missedInk||drops[1].taken||!atFork()))return;
+  const source=lesson?ledges[1]:ledges[2],dest=lesson?ledges[2]:blank;
+  const start=lesson?lessonAt:printedAt;
+  const t=start===null?0:still?1:clamp((clock-start)/.48,0,1);
+  const ink=layers[dest.z].ink;
+  const pulse=still?1:.83+.17*Math.cos(clock*4);
+  const a=point(mid(source),source.y(mid(source)),source.z);
+  const b=point(mid(dest),dest.y(mid(dest)),dest.z);
+  a.y+=23;b.y+=23;
+  if(!lesson&&anchor===shortcut&&start===null){
+    // Keep the empty stamp clear of the runner in the front projection.
+    b.x+=88*(1-view);
+    b.y-=62*(1-view);
+  }
+  if(t<1){
+    c.save();c.globalAlpha=pulse;c.setLineDash([5,4]);
+    const ghost=new Path2D();
+    for(let x=dest.l;x<=dest.r;x+=2){
+      const v=point(x,dest.y(x),dest.z);
+      ghost.lineTo(v.x,v.y);
+    }
+    c.strokeStyle=dark;c.lineWidth=6;c.stroke(ghost);
+    c.strokeStyle=ink;c.lineWidth=3;c.stroke(ghost);c.restore();
+  }
+  if(start===null||still||clock-start<1.35){
+    stamp(a,ink,true,pulse);
+    stamp(b,ink,t===1,pulse);
+    if(t>0&&t<1){
+      const f=t*t*(3-2*t);
+      stamp({x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f-32*Math.sin(Math.PI*t)},white,true,1);
+    }
+  }
 }
 function draw(){
   c.setTransform(unit,0,0,unit,-left*unit,-topEdge*unit);
@@ -770,6 +749,10 @@ function draw(){
   if(jelly&&p.floor)highlightRim(p.floor,true);
   if(next){
     if(jelly&&view>.01)highlightRim(next,false);
+    if(atFork()&&checkpoint===2){
+      if(imprint&&!drops[1].taken)highlightRim(imprint,false);
+      else if(view>.01)highlightRim(shortcut,false);
+    }
     const tutorial=!jelly||checkpoint<2;
     const x=mid(next),y=next.y(x);
     const dest=point(x,y,next.z),d=next.z-anchor.z;
@@ -792,18 +775,13 @@ function draw(){
   }
   if(jelly&&!won){
     if(!p.floor)hint.textContent=p.shifted?'已换层 · 松开方向键刹车':'空中可再按一次 W / S 换层';
-    else if(canPrint())hint.textContent='脚下的印记亮了，另一枚还是空的……';
-    else if(checkpoint===2&&imprint&&!drops[1].taken)hint.textContent='叠印完成 · 新印迹已固定';
-    else if(anchor===imprint)hint.textContent='已落在新印迹上 · 侧看下一处落点';
-    else if(checkpoint===2&&shortcut)hint.textContent=looking()?'近景金色边缘可抄近路 · 松开 Shift 后主路继续轮换':'按住 Shift 找近景的金色捷径，或沿亮边前进';
-    else if(anchor===shortcut&&!drops[1].taken&&!imprint)hint.textContent=observe<6
-      ?'橙墨下面，似乎缺了一块……'
-      :'一枚是空的，一枚是实的。它们在同一层吗？';
-    else if(anchor===shortcut)hint.textContent='已上近景捷径 · 按住 Shift 锁定下一块亮边';
     else if(complete()&&!junctions.has(checkpoint+1))hint.textContent='三色收齐 · 水母原色已恢复';
     else if(!jumps)hint.textContent='W + D 起跳 · 收集三滴油墨还原照片，或直接冲顶';
   }
-  if(jelly){printClues();drawNoise();drawDrops();forkCue(foot)}
+  // Keep basic controls in the opening. Leave the fork to the image.
+  hint.hidden=!!(atFork()||imprint&&anchor===imprint);
+  if(hint.hidden)hint.textContent="";
+  if(jelly){printClues();drawNoise();drawDrops()}
   for(const a of trail){
     const t=point(a.x,a.y,a.z);
     c.save();
@@ -877,6 +855,7 @@ function frame(now){
 draw();
 animation=requestAnimationFrame(frame);
 return ()=>{
+  hint.hidden=false;
   cancelAnimationFrame(animation);
   listen.abort();
   actor?.dispose();
