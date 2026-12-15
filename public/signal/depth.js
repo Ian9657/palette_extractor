@@ -499,6 +499,7 @@ function drawContour(s,ink,active){
 function drawLink(){
   if(!link)return;
   const {from,next,age}=link;
+  if(age<.22&&view>.05)return;
   const a=point(mid(from),from.y(mid(from)),from.z);
   const b=point(mid(next),next.y(mid(next)),next.z);
   const ink=layers[next.z].ink;
@@ -519,17 +520,7 @@ function drawLink(){
   }
   c.restore();
 }
-// The numeral and the contact test use exactly the same depth band.
 function onPlane(item){return Math.abs(p.z-item.z)<.24}
-function layerTag(item,side){
-  const hot=onPlane(item),ink=layers[item.z].ink;
-  const x=side>0?19:-47;
-  c.save();
-  c.globalAlpha=hot?1:.75;
-  box(x,-10,28,20,hot?ink:dark);
-  label('0'+(item.z+1),x+4,6,16,hot?dark:ink);
-  c.restore();
-}
 function drawImpact(item,col){
   const t=(clock-item.hit)/.28;
   if(still||!(t>=0&&t<1))return;
@@ -544,7 +535,6 @@ function drawNoise(){
     if(n.spent){drawImpact(n,red);continue;}
     const v=point(n.x,n.y,n.z),near=onPlane(n);
     c.save();c.translate(v.x,v.y);
-    layerTag(n,1);
     c.globalAlpha=near?1:.58;
     if(near)glow(red,10);
     const beat=still?0:Math.sin(clock*6);
@@ -628,7 +618,6 @@ function drawDrops(){
     c.save();
     c.translate(pos.x+(foot.x-pos.x)*pull,pos.y+(foot.y-28-pos.y)*pull+bob);
     if(d.taken)c.scale(1-age,1-age);
-    else layerTag(d,-1);
     c.globalAlpha=hot||d.taken?1:.61;
     glow(col,hot?18:4);dot(0,0,16,dark);glow(col,0);
     c.strokeStyle=hot?layers[d.z].ink:col;c.lineWidth=hot?2.6:1.5;c.stroke();
@@ -648,15 +637,10 @@ function runner(){
   const slope=s?clamp((m.b+m.d*(s.y(r)-s.y(l))/(r-l))/m.a,-.66,.66):0;
   if(!actor?.draw(c,p,clock,view,flash,drops,slope))paletteRunner();
 }
-// Project one registration point through all plates. The highlighted
-// intersection is the player's actual depth, even during a jump.
 function depthGuide(foot){
   if(view<.05)return;
   c.save();c.globalAlpha=view*view;
   const marks=layers.map((layer,i)=>point(p.x,p.y,i));
-  c.setLineDash([6,7]);
-  line(marks[0].x,marks[0].y,marks[2].x,marks[2].y,white,2);
-  c.setLineDash([]);
   marks.forEach(({x,y},i)=>{
     const {name,ink}=layers[i],here=jelly?onPlane({z:i}):p.floor?.z===i;
     const width=here?142:98;
@@ -665,18 +649,42 @@ function depthGuide(foot){
     const by=jelly?530:clamp(above?y-126:y+38,topEdge+90,bottom-105);
     c.save();
     if(jelly)c.globalAlpha*=clamp((view-.65)/.35,0,1);
-    c.save();
-    if(jelly){c.globalAlpha*=.45;c.setLineDash([3,6])}
-    line(x,y,x,above?by+34:by,ink,2);
-    c.restore();
-    if(!here)cross(x,y,ink);
     box(bx,by,width,34,here?ink:dark);
     box(bx,by,width,3,ink);
     label('0'+(i+1)+' '+name+(here?' ·你':''),bx+10,by+24,18,here?dark:ink);
     c.restore();
   });
-  glow(white,10);c.strokeStyle=white;c.lineWidth=3;c.beginPath();
-  c.ellipse(foot.x,foot.y,24,7,0,0,Math.PI*2);c.stroke();c.restore();
+  c.restore();
+}
+// Stroke the actual support in screen pixels so its ends survive side foreshortening.
+function highlightRim(rim,standing){
+  const m=matrix(rim.z),edge=new Path2D(),ink=layers[rim.z].ink;
+  const at=x=>new DOMPoint(x,rim.y(x)).matrixTransform(m);
+  const a=at(rim.l),b=at(rim.r);
+  edge.moveTo(a.x,a.y);
+  for(let x=rim.l+2;x<rim.r;x+=2){
+    const v=at(x);edge.lineTo(v.x,v.y);
+  }
+  edge.lineTo(b.x,b.y);
+  c.save();c.lineCap='round';c.lineJoin='round';
+  c.globalAlpha=standing?1:view;
+  if(standing){
+    // Keep the lower lit edge visible beneath the shoes as the plates turn.
+    c.save();c.translate(0,4+5*view);
+    c.strokeStyle=dark;c.lineWidth=12;c.stroke(edge);
+    glow(ink,10);c.strokeStyle=ink;c.lineWidth=7;c.stroke(edge);
+    c.strokeStyle=white;c.lineWidth=2;c.stroke(edge);
+    c.restore();
+  }
+  c.strokeStyle=dark;c.lineWidth=standing?9:7;c.stroke(edge);
+  glow(ink,standing?9:5);
+  c.strokeStyle=ink;c.lineWidth=standing?6:4;c.stroke(edge);
+  glow(ink,0);c.strokeStyle=white;c.lineWidth=standing?3:1.5;c.stroke(edge);
+  if(standing)for(const v of [a,b]){
+    line(v.x,v.y,v.x,v.y+4+5*view,ink,4);
+    dot(v.x,v.y,2,white);
+  }
+  c.restore();
 }
 // One solid and one empty registration mark. Both stay on the middle
 // plate when the camera turns, even while the runner is in the foreground.
@@ -759,50 +767,14 @@ function draw(){
   depthGuide(foot);
   const next=ledges[checkpoint+1];
   const ink=layers[p.target].ink;
+  if(jelly&&p.floor)highlightRim(p.floor,true);
   if(next){
+    if(jelly&&view>.01)highlightRim(next,false);
     const tutorial=!jelly||checkpoint<2;
-    if(shortcut&&checkpoint===2&&p.floor&&view>.1&&!canPrint()&&(!imprint||drops[1].taken)){
-      // Mark the optional edge independently of the rotating main landing.
-      const x=mid(shortcut),dest=point(x,shortcut.y(x),shortcut.z);
-      const col=layers[shortcut.z].ink;
-      c.save();c.globalAlpha=view*.95;
-      c.strokeStyle=dark;c.lineWidth=5;
-      c.beginPath();c.moveTo(foot.x,foot.y-8);
-      c.quadraticCurveTo((foot.x+dest.x)/2,Math.min(foot.y,dest.y)-44,dest.x,dest.y);
-      c.stroke();
-      c.strokeStyle=col;c.lineWidth=2.5;c.setLineDash([7,6]);
-      c.lineDashOffset=still?0:-clock*24;
-      c.stroke();c.setLineDash([]);
-      glow(col,8);
-      for(const x of [shortcut.l,shortcut.r]){
-        const v=point(x,shortcut.y(x),shortcut.z);
-        dot(v.x,v.y,3,white);
-      }
-      c.restore();
-    }
     const x=mid(next),y=next.y(x);
     const dest=point(x,y,next.z),d=next.z-anchor.z;
     const key=d>0?'W':d<0?'S':'SPACE';
     const color=layers[next.z].ink;
-    if(view>.001){
-      // Separate the lateral distance from the depth change at the landing.
-      const source=anchor;
-      const start=point(mid(source),source.y(mid(source)),source.z);
-      const guide=point(x,y,source.z);
-      c.save();c.globalAlpha=view*.92;
-      c.setLineDash([5,7]);
-      line(start.x,start.y,guide.x,guide.y,white,1.5);
-      c.setLineDash([]);
-      if(d){
-        cross(guide.x,guide.y,white);
-        line(guide.x,guide.y,dest.x,dest.y,color,2);
-        for(let j=0;j<4;j++){
-          const f=(j+clock*2)%4/4;
-          box(guide.x+(dest.x-guide.x)*f-3,guide.y+(dest.y-guide.y)*f-3,6,6,color);
-        }
-      }
-      c.restore();
-    }
     if(tutorial){
       const side=point(p.x,p.y,p.z);
       const offset=66*clamp((100-Math.abs(side.x-dest.x))/40,0,1)*clamp((120-Math.abs(side.y-dest.y))/40,0,1);
@@ -844,7 +816,7 @@ function draw(){
   if(!p.floor){
     for(const s of supports())if(s.z===p.target&&p.x>=s.l-8&&p.x<=s.r+8&&s.y(p.x)>p.y){
       const t=point(p.x,s.y(p.x),s.z);
-      c.setLineDash([4,6]);line(foot.x,foot.y,t.x,t.y,white,2);c.setLineDash([]);
+      if(view<.05){c.setLineDash([4,6]);line(foot.x,foot.y,t.x,t.y,white,2);c.setLineDash([])}
       cross(t.x,t.y,white);
     }
   }
