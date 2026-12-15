@@ -8,7 +8,7 @@
 
 ### 接手时先看
 
-- [SIGNAL 跨关卡设计规范](GAME_DESIGN.md) 已确认。下一步先修霓虹城市按住 Shift 时印版显示不全的问题，再按规范逐项打磨。城市和水母交叉验证后再做第二关。
+- [SIGNAL 跨关卡设计规范](GAME_DESIGN.md) 已确认。第一阶段已统一城市和水母的 Shift 镜头，按窗口尺寸容纳三张印版，层名和指引分居下方与顶部。下一阶段打磨台阶。城市和水母交叉验证后再做第二关。
 
 - 网站在 `main`。截至本次规划，`6088400` 已支持 EJECT 侧向展开、悬停单版和原图对照。
 - 游戏在 `codex/signal-prototype`。截至 `933c448`，水母试玩入口为 `public/signal/jelly.html`，霓虹城市为 `public/signal/depth.html`，共用 `depth.js`。游戏分支已合入网站更新。站内试玩从 04 的 EJECT PLATES → SIGNAL LOCKED ▸ 进入，Esc 或「返回印版」退出。

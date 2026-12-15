@@ -30,7 +30,17 @@ document.addEventListener('fullscreenchange',()=>{
 },events);
 if(!document.fullscreenEnabled)full.hidden=true;
 // Extend the scene past the reference frame without stretching the player.
-let unit,left,topEdge,right,bottom;
+let unit,left,topEdge,right,bottom,overview;
+// The side camera frames the union of the three projected rectangles.
+// Reserve a header for the HUD and a separate strip for labels and controls.
+function fitPlates(){
+  const sx=.5,sy=.69,shear=.11,gap=340,rise=52;
+  const width=1280*sx+2*gap,height=720*sy+1280*Math.abs(shear)+2*rise;
+  const y0=topEdge+94,y1=bottom-114;
+  const scale=Math.min((right-left-80)/width,(y1-y0)/height);
+  return {a:sx*scale,b:shear*scale,d:sy*scale,gap:gap*scale,rise:rise*scale,
+    x:640,y:(y0+y1)/2,labels:(y0+y1+height*scale)/2+12};
+}
 function resize(){
   const ratio=Math.min(devicePixelRatio,2);
   canvas.width=Math.round(canvas.clientWidth*ratio);
@@ -39,6 +49,7 @@ function resize(){
   left=(1280-canvas.width/unit)/2;
   topEdge=(720-canvas.height/unit)/2;
   right=1280-left;bottom=720-topEdge;
+  overview=fitPlates();
 }
 window.addEventListener('resize',()=>{resize();draw()},events);resize();
 function box(x,y,w,h,color){c.fillStyle=color;c.fillRect(x,y,w,h)}
@@ -371,27 +382,22 @@ function update(real){
 // Orthographic side view with continuous camera travel in X and Z.
 function openness(){return view+(1-view)*turn*.32}
 function matrix(z){
-  // Blend from foot tracking into a fixed overview of the jellyfish route.
-  // Its three planes share the same origin even at the lowest landing.
-  const t=openness(),side=view*view*(3-2*view);
-  const sx=1.32-.44*t-.50*side,sy=1.13-.34*t-.10*side;
-  const shear=-.10*t+.245*side;
-  let focusX=640+1.32*(p.x-640-cam)+16*(p.z-camZ);
+  // Keep normal jump tracking independent of the inspection camera.
+  const t=turn*.32,side=view*view*(3-2*view);
+  const sx=1.32-.44*t,sy=1.13-.34*t,shear=-.10*t;
+  const focusX=640+1.32*(p.x-640-cam)+16*(p.z-camZ);
   const align=jelly?(1-t)**2:0;
   let focusY=1.13*p.y-24+lift+16*camZ-32*(p.z-camZ)+(jelly?clamp((240-p.y)*.25,0,35):0);
-  if(!jelly)focusY=Math.max(166,focusY);
-  if(jelly){
-    focusX+=side*(640+.38*(p.x-490)+242*(p.z-1)-focusX);
-    const overview=342+.69*(p.y-dy-310)+.145*(p.x-490)-70*(p.z-1);
-    focusY+=side*(clamp(overview,135,485)-focusY);
-  }
-  // Reserve room below the lowest landing when looking back toward the street.
-  const depth=32+116*t-78*side-29*align;
+  focusY=Math.max(jelly?144:166,focusY);
+  const depth=32+116*t-29*align;
   const spacing=Math.min(depth,Math.max(26,(672-focusY)/Math.max(1,p.z)));
-  const d=z-p.z;
-  return new DOMMatrix([sx,shear,0,sy,
-    focusX-sx*p.x+d*(16+34*t+192*side-14*align),
-    focusY-sy*p.y-shear*p.x-d*spacing]);
+  const dx=focusX-sx*p.x+(z-p.z)*(16+34*t-14*align);
+  const offsetY=focusY-sy*p.y-shear*p.x-(z-p.z)*spacing;
+  const o=overview;
+  const mix=(a,b)=>a+(b-a)*side;
+  return new DOMMatrix([mix(sx,o.a),mix(shear,o.b),0,mix(sy,o.d),
+    mix(dx,o.x-640*o.a+(z-1)*o.gap),
+    mix(offsetY,o.y-640*o.b-360*o.d-(z-1)*o.rise)]);
 }
 function world(z){
   const m=matrix(z);
@@ -631,22 +637,15 @@ function runner(){
   const slope=s?clamp((m.b+m.d*(s.y(r)-s.y(l))/(r-l))/m.a,-.66,.66):0;
   if(!actor?.draw(c,p,clock,view,flash,drops,slope))paletteRunner();
 }
-function depthGuide(foot){
-  if(view<.05)return;
-  c.save();c.globalAlpha=view*view;
-  const marks=layers.map((layer,i)=>point(p.x,p.y,i));
-  marks.forEach(({x,y},i)=>{
-    const {name,ink}=layers[i],here=jelly?onPlane({z:i}):p.floor?.z===i;
-    const width=here?142:98;
-    const bx=clamp(x-width/2,left+14,right-width-14);
-    const above=!jelly&&foot.y>465;
-    const by=jelly?530:clamp(above?y-126:y+38,topEdge+90,bottom-105);
-    c.save();
-    if(jelly)c.globalAlpha*=clamp((view-.65)/.35,0,1);
-    box(bx,by,width,34,here?ink:dark);
-    box(bx,by,width,3,ink);
-    label('0'+(i+1)+' '+name+(here?' ·你':''),bx+10,by+24,18,here?dark:ink);
-    c.restore();
+function depthGuide(){
+  if(view<=.72)return;
+  c.save();c.globalAlpha=clamp((view-.72)/.28,0,1);
+  layers.forEach(({name,ink},i)=>{
+    const here=onPlane({z:i}),width=here?142:98;
+    const x=overview.x+(i-1)*overview.gap-width/2,y=overview.labels;
+    box(x,y,width,34,here?ink:dark);
+    box(x,y,width,3,ink);
+    label('0'+(i+1)+' '+name+(here?' ·你':''),x+10,y+24,18,here?dark:ink);
   });
   c.restore();
 }
@@ -831,6 +830,13 @@ function coach(foot,next){
   const start=checkpoint===1?lessonAt:checkpoint===4?printedAt:null;
   if(!still&&start!==null&&clock-start<.55)return;
   const paper='#fff7df',accent=layers[rim.z].ink;
+  if(view>.95){
+    // Dock the lesson above the inspection area, clear of all three plates.
+    c.save();c.translate(left+26,topEdge+61);
+    box(0,0,94,27,accent);label(keys,9,20,16,dark);
+    box(94,0,538,27,dark);label(move+'  ·  '+tip,104,20,16,paper);
+    c.restore();return;
+  }
   const w=326,h=82;
   // Choose the nearest free space above the head, moving sideways near the HUD.
   const obstacles=[rim,...drops.filter(d=>!d.taken),...hazards.filter(n=>!n.spent)];
@@ -881,7 +887,7 @@ function draw(){
   city();
   if(jelly)drawLink();
   const foot=point(p.x,p.y,p.z);
-  depthGuide(foot);
+  depthGuide();
   const next=route[checkpoint+1];
   const ink=layers[p.target].ink;
   if(p.floor)highlightRim(p.floor,true);
@@ -921,7 +927,7 @@ function draw(){
   label('SIGNAL',0,28,32,white,true);
   label(jelly?'02  /  水母':'01  /  霓虹城市',126,26,18,ink);
   if(session)label(session.record,320,26,16,white);
-  c.globalAlpha=jelly&&jumps?0:1-.8*view;
+  c.globalAlpha=jelly&&jumps?0:1-view;
   if(!jelly)label('W 跳远一层    S 跳近一层    A 向左    D 向右',0,59,16);
   else label('A 左  D 右    W 跳到更远一层    S 跳到更近一层    空格 同层跳    SHIFT 侧看    R 重来',0,59,16);
   c.restore();
