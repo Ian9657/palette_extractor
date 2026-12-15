@@ -41,6 +41,12 @@ export async function enter(stage, session) {
           <button data-game-key="KeyW">往里</button><button data-game-key="Space">跳</button>
           <button data-game-key="KeyS">往外</button><button data-game-key="KeyR">重来</button>
         </div>`;
+    if (session.scene === 'jelly') {
+        const back = dialog.querySelector('.return-proof');
+        back.setAttribute('aria-label', '返回印版 (Esc)');
+        back.textContent = '↩';
+        dialog.querySelector('#sound').style.marginLeft = 'auto';
+    }
     const page = document.documentElement;
     const initialFullscreen = document.fullscreenElement;
     const {scrollX,scrollY} = window;
