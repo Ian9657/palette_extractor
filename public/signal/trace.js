@@ -7,6 +7,11 @@ export function traceRims(reference, cropTop, regions) {
   const ctx = canvas.getContext('2d');
   ctx.drawImage(reference, 0, 0, 1280, 720);
   const pixels = ctx.getImageData(0, 0, 1280, 720).data;
+  return tracePixels(pixels,cropTop,regions);
+}
+
+// Pure entry point for repeatable measurements on the 1280 × 720 proof.
+export function tracePixels(pixels,cropTop,regions) {
   function contrast(x, y, dx, dy) {
     const i = 4 * (1280 * y + x), d = 4 * (1280 * dy + dx);
     let sum = 0;
@@ -33,31 +38,59 @@ export function traceRims(reference, cropTop, regions) {
     return circle;
   }
 
-  // Dynamic programming: follow a coherent colour boundary across columns.
-  // Penalise steep slopes and drifting to other objects in the same window.
+  // Compare colour bands on opposite sides of the candidate. A stray hair
+  // can have strong local contrast but rarely separates two wider regions.
+  function boundary(x,y) {
+    const i=4*(1280*y+x), stride=1280*4;
+    let fine=0, broad=0, agreement=0;
+    for(let c=i;c<i+3;c++) {
+      const a=pixels[c-stride]-pixels[c+stride];
+      const b=pixels[c-3*stride]-pixels[c+3*stride];
+      const d=pixels[c-6*stride]-pixels[c+6*stride];
+      const e=pixels[c-9*stride]-pixels[c+9*stride];
+      // Median rejects a bright strand intersecting just one of the bands.
+      const mean=b+d+e-Math.min(b,d,e)-Math.max(b,d,e);
+      fine+=Math.min(Math.abs(a),1.5*Math.abs(mean));
+      broad+=Math.abs(mean);
+      agreement+=Math.sign(mean)*Math.sign(a)*Math.min(Math.abs(mean),Math.abs(a));
+    }
+    return .46*Math.log1p(fine/18)+.40*Math.log1p(broad/24)
+      +.14*Math.log1p(Math.max(0,agreement)/12);
+  }
+
+  // Keep the incoming slope in the state. A steady incline costs less than
+  // zigzagging between highlights even when both have equal total rise.
   function seam(cx,cy,half) {
-    const top=Math.max(5,cy-32), bottom=Math.min(714,cy+32);
+    const top=Math.max(9,cy-32), bottom=Math.min(710,cy+32);
     const count=bottom-top+1, back=[];
-    let prev=new Float64Array(count);
+    const size=count*5;
+    let prev=new Float64Array(size), scores=new Float64Array(size);
     for(let x=cx-half;x<=cx+half;x+=2) {
-      const scores=new Float64Array(count), parent=new Uint8Array(count);
+      const parent=new Uint8Array(size);
       for(let k=0;k<count;k++) {
         const y=top+k;
-        let best=-Infinity;
-        for(let j=Math.max(0,k-2);j<=Math.min(count-1,k+2);j++) {
-          const score=prev[j]-.21*(k-j)**2;
-          if(score>best) {best=score;parent[k]=j}
+        const edge=boundary(x,y)-.003*Math.max(0,Math.abs(y-cy)-10)**2;
+        for(let slope=0;slope<5;slope++) {
+          const source=k-(slope-2), index=k*5+slope;
+          let best=-Infinity;
+          if(source>=0 && source<count) {
+            for(let j=0;j<5;j++) {
+              const score=prev[source*5+j]-.22*(slope-j)**2;
+              if(score>best) {best=score;parent[index]=j}
+            }
+          }
+          scores[index]=best+edge-.045*(slope-2)**2;
         }
-        scores[k]=best+.55*contrast(x,y,0,2)+.45*contrast(x,y,0,5)-.0016*(y-cy)**2;
       }
       back.push(parent);
-      prev=scores;
+      [prev,scores]=[scores,prev];
     }
-    let k=prev.indexOf(Math.max(...prev));
+    let index=prev.indexOf(Math.max(...prev));
     const points=[];
     for(let i=back.length-1;i>=0;i--) {
+      const k=Math.floor(index/5);
       if(i%2===0 || i===back.length-1) points.push([cx-half+2*i,top+k]);
-      k=back[i][k];
+      index=(k-(index%5-2))*5+back[i][index];
     }
     return points.reverse();
   }
