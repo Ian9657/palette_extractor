@@ -502,7 +502,7 @@ function exportToImage(e) {
     ctx.fillText('PALETTE EXTRACTOR', 100, 160);
 
     ctx.font = 'bold 24px "IBM Plex Mono", monospace';
-    ctx.fillText('ZINE EDITION // SYSTEM EXPORT // ' + new Date().toISOString().split('T')[0], 100, 210);
+    ctx.fillText('VOL. 01 // SYSTEM EXPORT // ' + new Date().toISOString().split('T')[0], 100, 210);
 
     ctx.beginPath();
     ctx.moveTo(60, 260);

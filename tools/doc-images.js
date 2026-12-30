@@ -113,7 +113,7 @@ async function shareCard(browser, url) {
         .sw { flex: 1; padding: 10px 12px; display: flex; flex-direction: column; justify-content: space-between; font-size: 17px; }
         .sw b { font-family: 'Chakra Petch'; }
         .sw span { font-family: 'IBM Plex Mono'; font-weight: 600; font-size: 15px; }
-    </style><div class="top mono"><span>VOL. 01 — SIGNAL EDITION</span><span>PALETTE.ETARC.NET</span><span class="tag">FILED</span></div>
+    </style><div class="top mono"><span>VOL. 02</span><span>PALETTE.ETARC.NET</span><span class="tag">FILED</span></div>
     <div class="mast"><h1>PALETTE</h1><div class="side"><b>EXTRACTOR</b><span class="mono">A REGISTER OF COLOUR</span></div></div>
     <div class="body"><div class="shot"></div><div><span class="mono kick">SCAN — PE-2026-0001</span>
     <p>Five colours chosen by saliency, coverage and diversity — measured, proofed and filed.</p><div class="bar">${swatches}</div></div></div>`);

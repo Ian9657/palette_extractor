@@ -51,7 +51,7 @@ async function renderCover() {
     const accNo = document.getElementById('acc-no').textContent;
     const filed = accNo && accNo !== '—';
     const date = document.getElementById('mast-date').textContent;
-    const issue = document.getElementById('reg-total').textContent;
+    const record = document.getElementById('reg-total').textContent;
     const W = COVER_W, H = COVER_H, M = COVER_M;
 
     const c = document.createElement('canvas');
@@ -73,8 +73,8 @@ async function renderCover() {
     // Masthead line
     ctx.fillStyle = T.ink;
     ctx.font = '600 17px "IBM Plex Mono"'; track(ctx, '0.12em');
-    ctx.fillText('VOL. 02 — SIGNAL EDITION', M, 104);
-    ctx.textAlign = 'center'; ctx.fillText(`ISSUE ${issue}`, W / 2, 104); ctx.textAlign = 'left';
+    ctx.fillText('VOL. 02', M, 104);
+    ctx.textAlign = 'center'; ctx.fillText(`RECORD ${record}`, W / 2, 104); ctx.textAlign = 'left';
     ctx.textAlign = 'right'; ctx.fillText(date, W - M, 104); ctx.textAlign = 'left';
     ctx.fillRect(M, 122, W - 2 * M, 1);
 
