@@ -11,7 +11,7 @@
      room. Four bounces, sun and sky sampled directly at each. Materials:
      plaster (grain and unevenness, bump-lit, which the raking sun shows),
      white powder-coated steel, ash with a vertical grain. The display pass
-     adds a little lens falloff and film grain. -->
+     adds a little film grain (the page adds the lens falloff, over everything). -->
 <html><head><meta charset="utf-8"></head>
 <body style="margin:0;background:#000">
 <canvas id="c"></canvas>
@@ -21,6 +21,9 @@ uniform vec2 uRes;
 uniform float uAspect;     // image width / height
 uniform float uFrame;
 uniform sampler2D uPrev;
+uniform vec4 uWin;         // the screen window drawn, in vh: x0 x1 y0 (top) y1 (bottom)
+uniform int uMode;         // 0: the camera view; 1: the lit cover of magazine uMag, flat
+uniform int uMag;
 out vec4 outColor;
 
 const float PI = 3.14159265;
@@ -45,6 +48,12 @@ const vec4 WIN = vec4($WIN);                  // the window the sun comes throug
 const float WD = $WD, MUL = $MUL;             // WD out along the sun, with a mullion MUL wide at u = 0
 const vec3 PLASTER = vec3($PLASTER);
 
+// magazines: one per copy, back to front within each volume; all the same size
+const int NM = $NM;
+const vec4 MAG[NM] = vec4[NM]($MAGS);         // wall, s of the centre, d of the bottom back edge, y of the shelf
+const float MW = $MW, MH = $MH, MT = $MT, MA = $MA;   // width, height, thickness, lean (radians)
+const vec3 MES = vec3(1, 0, 0), MEU = vec3(0, -cos(MA), -sin(MA)), MEN = vec3(0, -sin(MA), cos(MA));
+
 uint seed;
 uint hash(uint x) { x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16; return x; }
 float rnd() { seed = hash(seed); return float(seed) / 4294967296.0; }
@@ -62,7 +71,7 @@ vec3 EX(int w) { return w == 0 ? vec3(-cos(TL), 0.0, sin(TL)) : vec3(cos(TR), 0.
 vec3 EN(int w) { return w == 0 ? vec3(sin(TL), 0.0, cos(TL)) : vec3(-sin(TR), 0.0, cos(TR)); }
 
 struct Hit { float t; vec3 n; int mat; vec3 loc; int wall; };
-// mat: 0 plaster, 1 steel, 2 wood
+// mat: 0 plaster, 1 steel, 2 wood, 3 front cover, 4 page edges, 5 back cover
 
 void box(vec3 o, vec3 d, vec3 lo, vec3 hi, int mat, int w, inout Hit h, inout vec3 ln) {
     vec3 inv = 1.0 / d;
@@ -76,6 +85,18 @@ void box(vec3 o, vec3 d, vec3 lo, vec3 hi, int mat, int w, inout Hit h, inout ve
     vec3 nn = vec3(0);
     if (tn == tmin.x) nn.x = -sign(d.x); else if (tn == tmin.y) nn.y = -sign(d.y); else nn.z = -sign(d.z);
     ln = nn;
+}
+
+// a magazine: a box in its own frame (along the shelf, up its spine, out of its cover)
+void magBox(vec3 o, vec3 d, vec4 m, int w, inout Hit h, inout vec3 ln) {
+    vec3 q = o - vec3(m.y, m.w, m.z);
+    vec3 lo = vec3(dot(q, MES), dot(q, MEU), dot(q, MEN)), ld = vec3(dot(d, MES), dot(d, MEU), dot(d, MEN));
+    float t0 = h.t; vec3 l2 = vec3(0);
+    box(lo, ld, vec3(-MW * 0.5, 0.0, 0.0), vec3(MW * 0.5, MH, MT), 3, w, h, l2);
+    if (h.t < t0) {
+        ln = MES * l2.x + MEU * l2.y + MEN * l2.z;
+        h.mat = abs(l2.z) > 0.5 ? (l2.z > 0.0 ? 3 : 5) : 4;
+    }
 }
 
 Hit trace(vec3 ro, vec3 rd) {
@@ -104,6 +125,7 @@ Hit trace(vec3 ro, vec3 rd) {
             box(o, d, vec3(gap, y - LIP, DEEP - PLATE), vec3(WALL, y + PLATE, DEEP), 1, w, h, ln); // its front lip
             box(o, d, vec3(gap, y, 0.0), vec3(WALL, y + 3.0, PLATE), 1, w, h, ln);              // the fold down the wall
         }
+        for (int i = 0; i < NM; i++) if (int(MAG[i].x) == w) magBox(o, d, MAG[i], w, h, ln);
         if (h.t < tBefore) { bestLn = ln; bestW = w; }
     }
     if (bestW >= 0) {
@@ -134,6 +156,17 @@ vec3 albedo(Hit h, out vec3 nb) {
         return PLASTER * (1.0 + 0.03 * (g - 0.5) + 0.035 * (u - 0.5));
     }
     if (h.mat == 1) return vec3(0.89, 0.885, 0.87);
+    if (h.mat == 3 || h.mat == 5) {
+        // coated cover stock, blank for now, bowed a little across its width
+        nb = normalize(h.n + EX(h.wall) * 0.05 * (l.x / (MW * 0.5)));
+        return vec3(0.905, 0.9, 0.885) * (1.0 + 0.012 * (vnoise(l * 3.0) - 0.5));
+    }
+    if (h.mat == 4) {
+        // the page block: fine layers, the cover boards a touch brighter at each side
+        float page = 0.5 + 0.5 * sin(l.z * 140.0 + vnoise(vec3(l.x * 0.5, l.y * 0.5, 0.0)) * 4.0);
+        float board = smoothstep(0.08, 0.0, min(l.z, MT - l.z));
+        return mix(vec3(0.83, 0.82, 0.79) * (0.95 + 0.05 * page), vec3(0.9, 0.895, 0.88), board);
+    }
     // ash: vertical grain, warped, with fine fibres
     float s = l.x * 2.2 + fbm(vec3(l.x * 0.4, l.y * 0.03, 3.0)) * 6.0;
     float grain = 0.5 + 0.5 * sin(s * 3.0);
@@ -174,14 +207,32 @@ vec3 sun(vec3 p, vec3 n, vec3 alb) {
     return alb / PI * SUNE * cs;
 }
 
+// the sun's glint on coated paper, seen from v
+vec3 glint(vec3 p, vec3 n, vec3 v) {
+    vec3 hv = normalize(SUN + v);
+    float c = max(dot(n, hv), 0.0), cs = dot(n, SUN);
+    if (cs <= 0.0) return vec3(0);
+    vec3 t = normalize(cross(SUN, vec3(0, 1, 0))), b = cross(SUN, t);
+    vec3 w = p + SUN * (WD - dot(p, SUN));
+    float u = dot(w, t), vv = dot(w, b);
+    if (u < WIN.x || u > WIN.y || vv < WIN.z || vv > WIN.w || abs(u) < MUL * 0.5) return vec3(0);
+    if (trace(p + n * 0.02, SUN).mat >= 0) return vec3(0);
+    float f = 0.04 + 0.96 * pow(1.0 - max(dot(v, hv), 0.0), 5.0);
+    return SUNE * f * pow(c, 24.0) * 26.0 / (2.0 * PI) * cs * 0.35;
+}
+
+bool gForce; Hit gHit;   // start from this hit instead of tracing the first ray
+
 vec3 radiance(vec3 ro, vec3 rd) {
     vec3 col = vec3(0), thr = vec3(1);
     for (int bounce = 0; bounce < 4; bounce++) {
-        Hit h = trace(ro, rd);
+        Hit h;
+        if (bounce == 0 && gForce) h = gHit; else h = trace(ro, rd);
         if (h.mat < 0) { col += thr * FILL; break; }
         vec3 nb; vec3 alb = albedo(h, nb);
         vec3 p = ro + rd * h.t;
         col += thr * (direct(p, nb, alb) + sun(p, nb, alb));
+        if (bounce == 0 && (h.mat == 3 || h.mat == 5)) col += glint(p, nb, -rd);
         thr *= alb;
         ro = p + h.n * 0.02;
         rd = cosDir(nb);
@@ -195,11 +246,25 @@ void main() {
     const int SPP = 4;
     for (int i = 0; i < SPP; i++) {
         vec2 px = gl_FragCoord.xy + vec2(rnd(), rnd());
-        // screen point in vh: x centred, y down from the middle
-        float x = (px.x / uRes.x - 0.5) * 100.0 * uAspect;
-        float y = (0.5 - px.y / uRes.y) * 100.0;
         vec3 eye = vec3(0.0, OY, P);
-        vec3 rd = normalize(vec3(x, y, 0.0) - eye);
+        gForce = false;
+        vec3 target;
+        if (uMode == 0) {
+            // screen point in vh: x centred, y down from the middle
+            target = vec3(mix(uWin.x, uWin.y, px.x / uRes.x), mix(uWin.w, uWin.z, px.y / uRes.y), 0.0);
+        } else {
+            // a point of the cover of magazine uMag, as its own picture: left to right as
+            // seen from the front, bottom row first (the page's 3D layer mirrors the left wall)
+            vec4 m = MAG[uMag]; int w = int(m.x);
+            float sx = (px.x / uRes.x - 0.5) * MW * (w == 0 ? -1.0 : 1.0);
+            vec3 l = vec3(m.y, m.w, m.z) + MES * sx + MEU * (px.y / uRes.y * MH) + MEN * MT;
+            target = C + EX(w) * l.x + vec3(0, l.y, 0) + EN(w) * l.z;
+            gForce = true;
+            gHit.t = length(target - eye); gHit.mat = 3; gHit.wall = w;
+            gHit.loc = vec3(sx, px.y / uRes.y * MH, MT);
+            gHit.n = normalize(EX(w) * MEN.x + vec3(0, MEN.y, 0) + EN(w) * MEN.z);
+        }
+        vec3 rd = normalize(target - eye);
         sum += radiance(eye, rd);
     }
     vec4 prev = texelFetch(uPrev, ivec2(gl_FragCoord.xy), 0);
@@ -216,8 +281,6 @@ void main() {
     vec3 c = a.rgb / max(a.a, 1.0) * uExposure;
     c = c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14);   // ACES fit
     c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
-    vec2 q = gl_FragCoord.xy / vec2(textureSize(uAcc, 0)) - 0.5;
-    c *= 1.0 - 0.10 * dot(q, q) * 2.0;                                   // lens falloff
     float g = fract(sin(dot(gl_FragCoord.xy, vec2(41.37, 289.11))) * 15731.743) - 0.5;
     c += g * 0.022 * (1.0 - c * 0.6);                                    // film grain, finer in the lights
     // dither the 8-bit step away
@@ -233,10 +296,25 @@ const glsl = (src, sc) => src.replace(/\$(\w+)/g, (_, k) => {
     const v = sc[k];
     if (k === 'TL' || k === 'TR' || k === 'SUNR') return (v * Math.PI / 180).toFixed(6);
     if (k === 'NL') return String(sc.LEDGES.length);
+    if (k === 'NM') return String(mags(sc).length);
+    if (k === 'MAGS') return mags(sc).map(m => `vec4(${m.map(n => n.toFixed(4)).join(', ')})`).join(', ');
+    if (k === 'MA') return (sc.MAG.lean * Math.PI / 180).toFixed(6);
+    if (k === 'MW' || k === 'MH' || k === 'MT') return (+sc.MAG[{ MW: 'w', MH: 'h', MT: 't' }[k]]).toFixed(4);
     if (Array.isArray(v)) return v.map(n => (+n).toFixed(4)).join(', ');
     return (+v).toFixed(4);
 });
-window.bake = async (W, H, frames, exposure, over) => {
+// every copy of every volume, back to front: [wall, s, d of the bottom back edge, shelf y].
+// The back copy leans on the wall; each next one on the one behind, bottoms on the shelf.
+const JIT = [0, 0.35, -0.22, 0.14, -0.3];
+const mags = (sc) => {
+    const a = sc.MAG.lean * Math.PI / 180, out = [];
+    for (const v of sc.VOLS)
+        for (let k = 0; k < v.copies; k++)
+            out.push([v.wall, v.s + JIT[k], sc.MAG.h * Math.sin(a) + k * (sc.MAG.t + 0.02) / Math.cos(a), sc.LEDGES[v.ledge] - 0.01]);
+    return out;
+};
+window.mags = mags;
+window.bake = async (W, H, frames, exposure, over, opt = {}) => {
     const sc = Object.assign({}, SCENE, over || {});
     const cv = document.getElementById('c');
     cv.width = W; cv.height = H;
@@ -278,6 +356,10 @@ window.bake = async (W, H, frames, exposure, over) => {
         gl.uniform2f(gl.getUniformLocation(trace, 'uRes'), W, H);
         gl.uniform1f(gl.getUniformLocation(trace, 'uAspect'), W / H);
         gl.uniform1f(gl.getUniformLocation(trace, 'uFrame'), f);
+        const win = opt.win || [-50 * W / H, 50 * W / H, -50, 50];
+        gl.uniform4f(gl.getUniformLocation(trace, 'uWin'), ...win);
+        gl.uniform1i(gl.getUniformLocation(trace, 'uMode'), opt.cover == null ? 0 : 1);
+        gl.uniform1i(gl.getUniformLocation(trace, 'uMag'), opt.cover || 0);
         draw(trace);
         cur = 1 - cur;
         if (f % 4 === 3) { gl.finish(); await new Promise(r => setTimeout(r, 0)); }

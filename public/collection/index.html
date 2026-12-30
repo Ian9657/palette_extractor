@@ -9,11 +9,44 @@
     <link rel="stylesheet" href="collection.css">
 </head>
 <body>
-    <!-- the corner of a shop in daylight (corner.webp, path-traced by
-         tools/collection-bake). Background only for now. -->
+    <!-- the corner of a magazine shop on a sunny afternoon (room.webp,
+         path-traced by tools/collection-bake), and over it a 3D layer with
+         the same camera: the front copy of each volume and its shelf tag -->
     <main class="scene">
-        <div class="corner"></div>
+        <div class="stage">
+            <div class="veil"></div>
+            <div class="corner">
+                <div class="wall" data-wall="0">
+                    <a class="vol" data-vol="0" href="/zine/" aria-label="Volume 01, Zine Edition, April 2026">
+                        <span class="shade"></span>
+                        <span class="lift">
+                            <span class="back"></span>
+                            <span class="edge edge-r"></span>
+                            <span class="edge edge-t"></span>
+                            <span class="inside"></span>
+                            <span class="cover"></span>
+                        </span>
+                    </a>
+                    <p class="tag" data-vol="0"><b>VOL. 01</b><span>Zine Edition · 04 / 2026</span></p>
+                </div>
+                <div class="wall" data-wall="1">
+                    <a class="vol" data-vol="1" href="/" aria-label="Volume 02, Signal Edition, December 2026">
+                        <span class="shade"></span>
+                        <span class="lift">
+                            <span class="back"></span>
+                            <span class="edge edge-r"></span>
+                            <span class="edge edge-t"></span>
+                            <span class="inside"></span>
+                            <span class="cover"></span>
+                        </span>
+                    </a>
+                    <p class="tag" data-vol="1"><b>VOL. 02</b><span>Signal Edition · 12 / 2026</span></p>
+                </div>
+            </div>
+        </div>
     </main>
     <p class="mark">PALETTE <span>VOLUMES 01–02</span></p>
+    <div class="fade"></div>
+    <script src="collection.js"></script>
 </body>
 </html>

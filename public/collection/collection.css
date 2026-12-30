@@ -1,34 +1,143 @@
-/* Volumes, background: the corner of a magazine shop on a sunny
-   afternoon, path-traced offline (tools/collection-bake, scene.json).
-   A ~38 mm lens at standing distance; three ledges a side; hard sun
-   through a window out of view. Shown full height, centred: any window up
-   to 2.4:1 is covered. The CSS 3D layer (.corner) uses the same camera and
-   geometry, in vh, so what is placed there sits on the ledges in the
-   picture:
+/* Volumes: the corner of a magazine shop on a sunny afternoon,
+   path-traced offline (tools/collection-bake, scene.json): room.webp is
+   the screen plane from x -130 to 130 vh and y -110 to 110 vh, with every
+   copy of both volumes on the shelves. Over it, a CSS 3D layer with the
+   same camera and geometry, in vh, holds the front copy of each volume
+   (invisible at rest, where the picture already shows it; it appears as
+   it is drawn out) and the shelf tags.
      eye 150vh from the screen, 8vh above its middle; the corner on the
      screen plane, 8vh right; left wall turned 36°, right 54°; ledges at
-     y = -20, 10, 40 vh, 10vh deep, stopping 15vh (left) and 19vh (right)
-     short of the corner; ash uprights 34vh (left) and 40vh (right) out.
-     Sun toward (-0.25, -0.65, 0.85), normalised (y down). */
+     y = -20, 10, 40 vh, 10vh deep, with a 1.4vh lip; magazines 20 × 26vh,
+     0.55vh thick, leaning back 12°. Sun toward (-0.25, -0.65, 0.85),
+     normalised, y down: from the upper left, in front.
+   On a narrow screen collection.js scales the whole stage down (--k) and
+   shifts it (--dx) so both volumes are in view. */
 
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; }
-body { background: #DEDCD8; overflow: hidden; font-family: 'IBM Plex Mono', monospace; }
+body { background: #D9D4CC; overflow: hidden; font-family: 'IBM Plex Mono', monospace; }
 
-.scene {
-    position: fixed; inset: 0; overflow: hidden;
-    background: url(corner.webp) center / auto 100% no-repeat;
+.scene { position: fixed; inset: 0; overflow: hidden; }
+.scene::after {        /* lens falloff, over everything */
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse 75% 85% at 50% 45%, transparent 55%, rgba(40, 30, 20, 0.16));
+}
+.stage {
+    position: absolute; left: 50%; top: 50%;
+    width: 260vh; height: 220vh; margin: -110vh 0 0 -130vh;
+    background: url(room.webp) 0 0 / 100% 100% no-repeat;
     perspective: 150vh;
-    perspective-origin: 50% 42%;
+    perspective-origin: 50% calc(50% - 8vh);
+    transform: translateX(calc(var(--dx, 0) * 1vh)) scale(var(--k, 1));
 }
-.corner {
-    position: absolute; left: 50%; top: 50%; width: 0; height: 0;
-    transform-style: preserve-3d;
-    transform: translate3d(8vh, 0, 0);
+.veil {                /* the room recedes while a copy is in your hands */
+    position: absolute; inset: 0; pointer-events: none;
+    background: #2A251F; opacity: 0;
+    transition: opacity 0.9s ease;
 }
+body.reading .veil { opacity: 0.38; }
+
+.corner, .wall { position: absolute; width: 0; height: 0; transform-style: preserve-3d; }
+.corner { left: 50%; top: 50%; transform: translate3d(8vh, 0, 0); }
+.wall[data-wall="0"] { transform: rotateY(36deg); }     /* its x runs toward the corner */
+.wall[data-wall="1"] { transform: rotateY(-54deg); }    /* its x runs away from it */
+
+/* a copy: its box is the front cover, bottom centre on the shelf; the
+   transform (set by collection.js) carries it there and leans it back */
+.vol {
+    position: absolute; left: -10vh; top: -26vh; width: 20vh; height: 26vh;
+    display: block; transform-style: preserve-3d; transform-origin: 50% 100%;
+    transition: transform 0.95s cubic-bezier(0.45, 0, 0.2, 1);
+    outline: none; -webkit-tap-highlight-color: transparent;
+}
+.vol > span, .lift > span { position: absolute; display: block; }
+.lift {
+    inset: 0; transform-style: preserve-3d; opacity: 0;
+    transition: transform 0.45s cubic-bezier(0.3, 0.7, 0.3, 1), opacity 0s 0.45s;
+}
+.vol:hover .lift, .vol:focus-visible .lift, .vol.go .lift {
+    opacity: 1; transition: transform 0.45s cubic-bezier(0.3, 0.7, 0.3, 1), opacity 0s;
+}
+/* drawn out: forward off the stack, up a little, a touch more upright */
+.vol:hover .lift, .vol:focus-visible .lift { transform: translate3d(0, -1.1vh, 2.4vh) rotateX(-2.5deg); }
+
+.cover, .inside, .back { inset: 0; backface-visibility: hidden; }
+.cover {
+    background-color: #E9E5DE; background-size: 100% 100%; background-repeat: no-repeat;
+    transform-origin: 0 50%;
+    transition: transform 0.75s cubic-bezier(0.5, 0, 0.25, 1);
+}
+.vol[data-vol="0"] .cover { background-image: url(cover-1.webp); }
+.vol[data-vol="1"] .cover { background-image: url(cover-2.webp); }
+.cover::before, .cover::after { content: ''; position: absolute; inset: 0; pointer-events: none; }
+.cover::before {       /* the shelf's light on it fades to an even light in your hands */
+    background: linear-gradient(170deg, #F1EEE8, #E6E1D9);
+    opacity: 0; transition: opacity 0.5s ease;
+}
+.cover::after {        /* a glint on the coated stock as it tilts toward you */
+    background: linear-gradient(115deg, transparent 30%, rgba(255, 252, 245, 0.55) 48%, transparent 62%);
+    background-size: 250% 100%; background-position: 100% 0;
+    opacity: 0; transition: background-position 0.6s ease, opacity 0.4s ease;
+}
+.vol:hover .cover::after, .vol:focus-visible .cover::after { opacity: 0.55; background-position: 60% 0; }
+.vol.go .cover::before { opacity: 1; }
+.vol.go .cover::after { opacity: 0.4; background-position: 0 0; transition: background-position 1.1s ease, opacity 0.6s ease; }
+.vol.open .cover { transform: rotateY(-165deg); }
+
+.inside {              /* the first page under the cover */
+    background: linear-gradient(90deg, #DCD7CF, #F4F1EC 9%, #F6F4EF);
+    transform: translateZ(-0.03vh);
+}
+.back { background: #E2DDD5; transform: translateZ(-0.55vh) rotateY(180deg); }
+.edge {                /* the page block: fine layers */
+    background: repeating-linear-gradient(90deg, #E8E3DB 0 0.04vh, #CFC9BF 0.04vh 0.07vh);
+}
+.edge-r { right: 0; top: 0; width: 0.55vh; height: 100%; transform-origin: 100% 50%; transform: rotateY(90deg); }
+.edge-t {
+    left: 0; top: 0; width: 100%; height: 0.55vh; transform-origin: 50% 0; transform: rotateX(-90deg);
+    background: repeating-linear-gradient(0deg, #E8E3DB 0 0.04vh, #CFC9BF 0.04vh 0.07vh);
+}
+
+/* in your hands: a soft shadow under it, in the air */
+.lift::before {
+    content: ''; position: absolute; inset: 4% 2%; background: #1D1812;
+    filter: blur(2.4vh); opacity: 0; transform: translate3d(0.8vh, 2.2vh, -2vh);
+    transition: opacity 0.7s ease;
+}
+.vol.go .lift::before { opacity: 0.42; }
+
+/* the drawn copy's shadow on the copy behind it: the sun is up and to the left */
+.shade {
+    inset: 0; background: #3A3026; filter: blur(0.9vh); opacity: 0;
+    transform: translate3d(0.7vh, 1vh, 0.02vh);
+    transition: opacity 0.45s ease, transform 0.45s ease;
+}
+.vol:hover .shade, .vol:focus-visible .shade { opacity: 0.32; transform: translate3d(1.3vh, 1.8vh, 0.02vh); }
+.vol.go .shade { opacity: 0; }
+
+/* the shelf tag, clipped to the lip under each volume */
+.tag {
+    position: absolute; left: -8vh; top: 0; width: 16vh; height: 3.4vh;
+    padding: 0.55vh 0.9vh 0; background: #EEEAE3; color: #4A453E;
+    box-shadow: 0 0.35vh 0.7vh rgba(60, 48, 36, 0.22);
+    display: flex; flex-direction: column; gap: 0.25vh;
+    transition: opacity 0.6s ease; pointer-events: none;
+}
+.tag b { font-family: 'Space Grotesk', sans-serif; font-weight: 600; font-size: 1.3vh; letter-spacing: 0.08em; line-height: 1; }
+.tag span { font-size: 0.72vh; letter-spacing: 0.1em; white-space: nowrap; text-transform: uppercase; color: #827B71; line-height: 1; }
+body.reading .tag { opacity: 0; }
 
 .mark {
     position: fixed; top: 18px; left: 30px; z-index: 5;
     font-size: 11px; letter-spacing: 0.32em; color: #6E6A63;
+    transition: opacity 0.6s ease;
 }
 .mark span { margin-left: 1.2em; color: #A29D94; }
+body.reading .mark { opacity: 0; }
+
+.fade { position: fixed; inset: 0; background: #F6F4EF; opacity: 0; pointer-events: none; transition: opacity 0.35s ease; z-index: 9; }
+body.leaving .fade { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+    .vol, .lift, .cover, .veil, .shade { transition: none !important; }
+}
