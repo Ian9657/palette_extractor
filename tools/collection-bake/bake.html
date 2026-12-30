@@ -22,20 +22,21 @@ uniform sampler2D uPrev;
 out vec4 outColor;
 
 const float PI = 3.14159265;
-const float P = 115.0, OY = -14.0;           // eye distance, eye height (from screen middle)
-const vec3 C = vec3(0.0, 0.0, -68.0);        // the corner
-const float T = 0.82030475;                  // 47°
-const float GAP = 11.0, DEEP = 8.0, LIP = 1.3, PLATE = 0.25, WALL = 175.0;
-const float LEDGE[4] = float[4](-46.0, 0.0, 46.0, 92.0);
-const float UP_S[2] = float[2](36.0, 40.0);
-const float UP_W = 5.0, UP_D = 1.2;
-
-// window light
-const vec3 L0 = vec3(85.0, -100.0, 125.0);
-const vec3 LA = vec3(0.0, 55.0, 0.0);
-const vec3 LB = vec3(-34.0, 0.0, 26.0);
-const vec3 LE = vec3(1.0, 0.91, 0.78) * 44.0;
-const vec3 FILL = vec3(0.80, 0.84, 0.93) * 0.24;
+// scene: filled in by bake() from SCENE (see the script below)
+const float P = $P, OY = $OY;                 // eye distance, eye height (from screen middle)
+const vec3 C = vec3($CX, 0.0, $CZ);           // the corner
+const float TL = $TL, TR = $TR;               // each wall's turn, radians
+const float GAPL = $GAPL, GAPR = $GAPR, DEEP = $DEEP, LIP = $LIP, PLATE = 0.3, WALL = 220.0;
+const int NL = $NL;
+const float LEDGE[NL] = float[NL]($LEDGES);
+const float UP_S[2] = float[2]($UPL, $UPR);
+const float UP_W = $UPW, UP_D = 1.2;
+const vec3 L0 = vec3($L0);
+const vec3 LA = vec3($LA);
+const vec3 LB = vec3($LB);
+const vec3 LE = vec3($LE);
+const vec3 FILL = vec3($FILL);
+const vec3 PLASTER = vec3($PLASTER);
 
 uint seed;
 uint hash(uint x) { x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16; return x; }
@@ -50,8 +51,8 @@ float vnoise(vec3 p) {
 float fbm(vec3 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; i++) { s += a * vnoise(p); p *= 2.03; a *= 0.5; } return s; }
 
 // wall frames: e = along the wall away from the corner, n = out of the wall
-vec3 EX(int w) { return w == 0 ? vec3(-cos(T), 0.0, sin(T)) : vec3(cos(T), 0.0, sin(T)); }
-vec3 EN(int w) { return w == 0 ? vec3(sin(T), 0.0, cos(T)) : vec3(-sin(T), 0.0, cos(T)); }
+vec3 EX(int w) { return w == 0 ? vec3(-cos(TL), 0.0, sin(TL)) : vec3(cos(TR), 0.0, sin(TR)); }
+vec3 EN(int w) { return w == 0 ? vec3(sin(TL), 0.0, cos(TL)) : vec3(-sin(TR), 0.0, cos(TR)); }
 
 struct Hit { float t; vec3 n; int mat; vec3 loc; int wall; };
 // mat: 0 plaster, 1 steel, 2 wood
@@ -84,15 +85,17 @@ Hit trace(vec3 ro, vec3 rd) {
         if (d.z < 0.0) {
             float t = -o.z / d.z;
             vec3 p = o + d * t;
-            if (t > 1e-4 && t < h.t && p.x >= 0.0 && p.x < WALL && abs(p.y) < 120.0) {
+            if (t > 1e-4 && t < h.t && p.x >= 0.0 && p.x < WALL && abs(p.y) < 200.0) {
                 h.t = t; h.mat = 0; h.wall = w; h.loc = p; ln = vec3(0, 0, 1);
             }
         }
-        box(o, d, vec3(UP_S[w] - UP_W * 0.5, -120.0, 0.0), vec3(UP_S[w] + UP_W * 0.5, 120.0, UP_D), 2, w, h, ln);
-        for (int k = 0; k < 4; k++) {
+        box(o, d, vec3(UP_S[w] - UP_W * 0.5, -200.0, 0.0), vec3(UP_S[w] + UP_W * 0.5, 200.0, UP_D), 2, w, h, ln);
+        float gap = w == 0 ? GAPL : GAPR;
+        for (int k = 0; k < NL; k++) {
             float y = LEDGE[k];
-            box(o, d, vec3(GAP, y, 0.0), vec3(WALL, y + PLATE, DEEP), 1, w, h, ln);
-            box(o, d, vec3(GAP, y - LIP, DEEP - 0.22), vec3(WALL, y + PLATE, DEEP), 1, w, h, ln);
+            box(o, d, vec3(gap, y, 0.0), vec3(WALL, y + PLATE, DEEP), 1, w, h, ln);              // the shelf
+            box(o, d, vec3(gap, y - LIP, DEEP - PLATE), vec3(WALL, y + PLATE, DEEP), 1, w, h, ln); // its front lip
+            box(o, d, vec3(gap, y, 0.0), vec3(WALL, y + 3.0, PLATE), 1, w, h, ln);              // the fold down the wall
         }
         if (h.t < tBefore) { bestLn = ln; bestW = w; }
     }
@@ -121,7 +124,7 @@ vec3 albedo(Hit h, out vec3 nb) {
         vec3 grad = vec3(vnoise(gp + vec3(e,0,0)) - g, vnoise(gp + vec3(0,e,0)) - g, 0.0) / e;
         vec3 ex = EX(h.wall);
         nb = normalize(h.n - (ex * grad.x + vec3(0,1,0) * grad.y) * 0.035);
-        return vec3(0.84, 0.825, 0.80) * (1.0 + 0.03 * (g - 0.5) + 0.035 * (u - 0.5));
+        return PLASTER * (1.0 + 0.03 * (g - 0.5) + 0.035 * (u - 0.5));
     }
     if (h.mat == 1) return vec3(0.89, 0.885, 0.87);
     // ash: vertical grain, warped, with fine fibres
@@ -200,7 +203,22 @@ void main() {
 <script>
 const VS = `#version 300 es
 in vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }`;
-window.bake = async (W, H, frames, exposure) => {
+const SCENE = {
+    P: 115, OY: -14, CX: 0, CZ: -68, TL: 47, TR: 47,
+    GAPL: 11, GAPR: 11, DEEP: 8, LIP: 1.3,
+    LEDGES: [-46, 0, 46, 92], UPL: 36, UPR: 40, UPW: 5,
+    L0: [85, -100, 125], LA: [0, 55, 0], LB: [-34, 0, 26], LE: [44, 40, 34.3],
+    FILL: [0.19, 0.2, 0.22], PLASTER: [0.84, 0.825, 0.8],
+};
+const glsl = (src, sc) => src.replace(/\$(\w+)/g, (_, k) => {
+    const v = sc[k];
+    if (k === 'TL' || k === 'TR') return (v * Math.PI / 180).toFixed(6);
+    if (k === 'NL') return String(sc.LEDGES.length);
+    if (Array.isArray(v)) return v.map(n => (+n).toFixed(4)).join(', ');
+    return (+v).toFixed(4);
+});
+window.bake = async (W, H, frames, exposure, over) => {
+    const sc = Object.assign({}, SCENE, over || {});
     const cv = document.getElementById('c');
     cv.width = W; cv.height = H;
     const gl = cv.getContext('webgl2', { preserveDrawingBuffer: true });
@@ -216,7 +234,7 @@ window.bake = async (W, H, frames, exposure) => {
         if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
         return p;
     };
-    const trace = prog(document.getElementById('trace').textContent);
+    const trace = prog(glsl(document.getElementById('trace').textContent, sc));
     const show = prog(document.getElementById('show').textContent);
     const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
