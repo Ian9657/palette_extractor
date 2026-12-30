@@ -5,11 +5,13 @@
      the ones collection.css uses for the CSS 3D layer, in units of 1/100 of
      the screen height (vh), so anything placed there lands on these ledges.
 
-     Light: one warm window, an area light up, right and in front of the
-     corner (out of view), plus a dim cool fill from the room behind the
-     viewer. Two bounces, with the window sampled directly at each.
-     Materials: plaster (grain and a faint unevenness, bump-lit), white
-     powder-coated steel, ash with a vertical grain. -->
+     Light: afternoon sun through a window out of view (a small disc, so
+     the shadows are hard with a thin penumbra; the window's edges cut the
+     sunlit patch), a faint skylight from above and a warm fill from the
+     room. Four bounces, sun and sky sampled directly at each. Materials:
+     plaster (grain and unevenness, bump-lit, which the raking sun shows),
+     white powder-coated steel, ash with a vertical grain. The display pass
+     adds a little lens falloff and film grain. -->
 <html><head><meta charset="utf-8"></head>
 <body style="margin:0;background:#000">
 <canvas id="c"></canvas>
@@ -36,6 +38,11 @@ const vec3 LA = vec3($LA);
 const vec3 LB = vec3($LB);
 const vec3 LE = vec3($LE);
 const vec3 FILL = vec3($FILL);
+const vec3 SUN = normalize(vec3($SUN));      // toward the sun
+const float SUNR = $SUNR;                     // its angular radius, radians
+const vec3 SUNE = vec3($SUNE);
+const vec4 WIN = vec4($WIN);                  // the window the sun comes through: u0 u1 v0 v1,
+const float WD = $WD, MUL = $MUL;             // WD out along the sun, with a mullion MUL wide at u = 0
 const vec3 PLASTER = vec3($PLASTER);
 
 uint seed;
@@ -123,7 +130,7 @@ vec3 albedo(Hit h, out vec3 nb) {
         vec3 gp = l * 1.7 + float(h.wall) * 13.0;
         vec3 grad = vec3(vnoise(gp + vec3(e,0,0)) - g, vnoise(gp + vec3(0,e,0)) - g, 0.0) / e;
         vec3 ex = EX(h.wall);
-        nb = normalize(h.n - (ex * grad.x + vec3(0,1,0) * grad.y) * 0.035);
+        nb = normalize(h.n - (ex * grad.x + vec3(0,1,0) * grad.y) * 0.05);
         return PLASTER * (1.0 + 0.03 * (g - 0.5) + 0.035 * (u - 0.5));
     }
     if (h.mat == 1) return vec3(0.89, 0.885, 0.87);
@@ -153,6 +160,20 @@ vec3 direct(vec3 p, vec3 n, vec3 alb) {
     return alb / PI * LE * cs * cl * area / r2;
 }
 
+// the afternoon sun: a small disc, so the shadows are hard with a thin penumbra
+vec3 sun(vec3 p, vec3 n, vec3 alb) {
+    vec3 t = normalize(cross(SUN, vec3(0, 1, 0))), b = cross(SUN, t);
+    float r = sqrt(rnd()) * SUNR, a = 2.0 * PI * rnd();
+    vec3 d = normalize(SUN + (t * cos(a) + b * sin(a)) * r);
+    float cs = dot(n, d);
+    if (cs <= 0.0) return vec3(0);
+    vec3 w = p + d * (WD - dot(p, SUN)) / dot(d, SUN);
+    float u = dot(w, t), v = dot(w, b);
+    if (u < WIN.x || u > WIN.y || v < WIN.z || v > WIN.w || abs(u) < MUL * 0.5) return vec3(0);
+    if (trace(p + n * 0.02, d).mat >= 0) return vec3(0);
+    return alb / PI * SUNE * cs;
+}
+
 vec3 radiance(vec3 ro, vec3 rd) {
     vec3 col = vec3(0), thr = vec3(1);
     for (int bounce = 0; bounce < 4; bounce++) {
@@ -160,7 +181,7 @@ vec3 radiance(vec3 ro, vec3 rd) {
         if (h.mat < 0) { col += thr * FILL; break; }
         vec3 nb; vec3 alb = albedo(h, nb);
         vec3 p = ro + rd * h.t;
-        col += thr * direct(p, nb, alb);
+        col += thr * (direct(p, nb, alb) + sun(p, nb, alb));
         thr *= alb;
         ro = p + h.n * 0.02;
         rd = cosDir(nb);
@@ -195,6 +216,10 @@ void main() {
     vec3 c = a.rgb / max(a.a, 1.0) * uExposure;
     c = c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14);   // ACES fit
     c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
+    vec2 q = gl_FragCoord.xy / vec2(textureSize(uAcc, 0)) - 0.5;
+    c *= 1.0 - 0.10 * dot(q, q) * 2.0;                                   // lens falloff
+    float g = fract(sin(dot(gl_FragCoord.xy, vec2(41.37, 289.11))) * 15731.743) - 0.5;
+    c += g * 0.022 * (1.0 - c * 0.6);                                    // film grain, finer in the lights
     // dither the 8-bit step away
     float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
     outColor = vec4(c + n / 255.0, 1.0);
@@ -203,16 +228,10 @@ void main() {
 <script>
 const VS = `#version 300 es
 in vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }`;
-const SCENE = {
-    P: 115, OY: -14, CX: 0, CZ: -68, TL: 47, TR: 47,
-    GAPL: 11, GAPR: 11, DEEP: 8, LIP: 1.3,
-    LEDGES: [-46, 0, 46, 92], UPL: 36, UPR: 40, UPW: 5,
-    L0: [85, -100, 125], LA: [0, 55, 0], LB: [-34, 0, 26], LE: [44, 40, 34.3],
-    FILL: [0.19, 0.2, 0.22], PLASTER: [0.84, 0.825, 0.8],
-};
+const SCENE = {"P": 150, "OY": -8, "CX": 8, "CZ": 0, "TL": 36, "TR": 54, "GAPL": 15, "GAPR": 19, "DEEP": 10, "LIP": 1.4, "LEDGES": [-20, 10, 40], "UPL": 34, "UPR": 40, "UPW": 4.6, "L0": [-30, -260, 60], "LA": [160, 0, 0], "LB": [0, 0, 160], "LE": [1.4, 1.35, 1.3], "FILL": [0.15, 0.135, 0.115], "PLASTER": [0.86, 0.835, 0.8], "SUN": [-0.25, -0.65, 0.85], "SUNR": 0.6, "SUNE": [3.6, 3.15, 2.5], "WIN": [-56, 9999, -9999, 24], "WD": 170, "MUL": 0};
 const glsl = (src, sc) => src.replace(/\$(\w+)/g, (_, k) => {
     const v = sc[k];
-    if (k === 'TL' || k === 'TR') return (v * Math.PI / 180).toFixed(6);
+    if (k === 'TL' || k === 'TR' || k === 'SUNR') return (v * Math.PI / 180).toFixed(6);
     if (k === 'NL') return String(sc.LEDGES.length);
     if (Array.isArray(v)) return v.map(n => (+n).toFixed(4)).join(', ');
     return (+v).toFixed(4);

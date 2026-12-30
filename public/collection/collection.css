@@ -1,14 +1,15 @@
-/* Volumes, background: the corner of a shop in daylight, path-traced
-   offline (tools/collection-bake, scene.json) to match the reference
-   photo's space: camera solved from its two vanishing points (90° corner,
-   horizon at 36.5% of the height), ledges every 29.7 units, overhead light.
-   Shown full height, centred: any window up to 2.4:1 is covered. The CSS
-   3D layer (.corner) uses the same camera and geometry, in vh, so what is
-   placed there sits on the ledges in the picture:
-     eye 79vh from the screen, 13.4vh above its middle; corner 60vh behind
-     it and 3.3vh right; left wall turned 40.4°, right 49.6°; ledges at
-     y = -22.7 + 29.7k vh, 10vh deep, stopping 17vh (left) and 21vh (right)
-     short of the corner; ash uprights 31vh (left) and 38.5vh (right) out. */
+/* Volumes, background: the corner of a magazine shop on a sunny
+   afternoon, path-traced offline (tools/collection-bake, scene.json).
+   A ~38 mm lens at standing distance; three ledges a side; hard sun
+   through a window out of view. Shown full height, centred: any window up
+   to 2.4:1 is covered. The CSS 3D layer (.corner) uses the same camera and
+   geometry, in vh, so what is placed there sits on the ledges in the
+   picture:
+     eye 150vh from the screen, 8vh above its middle; the corner on the
+     screen plane, 8vh right; left wall turned 36°, right 54°; ledges at
+     y = -20, 10, 40 vh, 10vh deep, stopping 15vh (left) and 19vh (right)
+     short of the corner; ash uprights 34vh (left) and 40vh (right) out.
+     Sun toward (-0.25, -0.65, 0.85), normalised (y down). */
 
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; }
@@ -17,13 +18,13 @@ body { background: #DEDCD8; overflow: hidden; font-family: 'IBM Plex Mono', mono
 .scene {
     position: fixed; inset: 0; overflow: hidden;
     background: url(corner.webp) center / auto 100% no-repeat;
-    perspective: 79vh;
-    perspective-origin: 50% 36.6%;
+    perspective: 150vh;
+    perspective-origin: 50% 42%;
 }
 .corner {
     position: absolute; left: 50%; top: 50%; width: 0; height: 0;
     transform-style: preserve-3d;
-    transform: translate3d(3.3vh, 0, -60vh);
+    transform: translate3d(8vh, 0, 0);
 }
 
 .mark {
