@@ -1,71 +1,98 @@
-/* Volumes, background: a white shop wall in daylight. A light-wood upright
-   holds thin white steel ledges (an L: a shelf and a low front lip) that
-   run past both edges of the frame. Light comes from a window up and to
-   the left: soft, warm, the shadows under each ledge short and blurred. */
+/* Volumes, background: the corner of a shop in daylight, seen from a
+   little above eye level as someone standing in it would. Two white walls
+   meet in the middle of the frame and recede from it; on each, a strip of
+   pale ash holds thin white steel ledges that run into the corner. Built
+   with CSS 3D (no model): the walls are planes turned about the corner,
+   each ledge a top face, an underside and a low front lip. The camera
+   never moves. All lengths in vh so the corner keeps its shape at any size. */
 
 :root {
-    --wall: #ECEAE6;
-    --wall-shade: #DEDBD5;
-    --steel: #F7F6F3;
-    --steel-edge: #D3D0CA;
-    --wood: #D8BE96;
+    --deep: 8vh;        /* how far a ledge stands out from the wall */
+    --lip: 1.3vh;
+    --turn: 47deg;      /* each wall's angle to the picture plane */
 }
 
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; }
-body { background: var(--wall); overflow: hidden; font-family: 'IBM Plex Mono', monospace; }
+body { background: #E7E5E1; overflow: hidden; font-family: 'IBM Plex Mono', monospace; }
 
-.wall {
+.scene {
     position: fixed; inset: 0; overflow: hidden;
-    background:
-        /* plaster: a faint grain so the white reads as a surface, not a screen */
-        url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.5  0 0 0 0 0.48  0 0 0 0 0.45  0 0 0 0.05 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
-        linear-gradient(100deg, var(--wall) 0%, var(--wall) 45%, var(--wall-shade) 100%);
+    perspective: 115vh;
+    perspective-origin: 50% 36%;       /* eye a little above the middle ledge */
 }
-/* the window's light, falling from the upper left */
-.daylight {
-    position: absolute; inset: 0; pointer-events: none;
-    background:
-        radial-gradient(70vw 70vh at 18% 8%, rgba(255, 250, 238, 0.75), transparent 70%),
-        radial-gradient(50vw 60vh at 95% 100%, rgba(120, 110, 95, 0.08), transparent 70%);
+.corner {
+    position: absolute; left: 50%; top: 50%; width: 0; height: 0;
+    transform-style: preserve-3d;
+    transform: translateZ(-68vh);
 }
 
-/* ---- the upright: a strip of pale ash, slightly proud of the wall ---- */
+/* ---- the walls ---- */
+.wall {
+    position: absolute; top: -100vh; height: 200vh; width: 135vh;
+    transform-style: preserve-3d;
+    --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.5  0 0 0 0 0.48  0 0 0 0 0.45  0 0 0 0.05 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+/* daylight from the left: the left wall faces it and is the brighter;
+   both darken a little into the corner */
+.wall.left {
+    right: 0; transform-origin: 100% 50%; transform: rotateY(var(--turn));
+    background: var(--grain), linear-gradient(90deg, #F6F4F0, #EFEDE9 70%, #E2DFDA);
+}
+.wall.right {
+    left: 0; transform-origin: 0 50%; transform: rotateY(calc(-1 * var(--turn)));
+    background: var(--grain), linear-gradient(90deg, #D9D6D0, #E4E1DC 30%, #E9E7E3);
+}
+
 .upright {
-    position: absolute; top: -2%; bottom: -2%; left: 58%;
-    width: clamp(18px, 1.9vw, 30px); transform: translateX(-50%);
+    position: absolute; top: 0; bottom: 0; width: 3.4vh; margin-left: -1.7vh;
+    transform: translateZ(0.4vh);
     background:
-        repeating-linear-gradient(90deg, rgba(150, 110, 60, 0.07) 0 1px, transparent 1px 5px, rgba(150, 110, 60, 0.05) 5px 6px, transparent 6px 11px),
-        linear-gradient(90deg, #E3CBA6, var(--wood) 45%, #C9AC80);
-    box-shadow: 6px 0 14px rgba(90, 75, 55, 0.16), 2px 0 3px rgba(90, 75, 55, 0.18);
+        repeating-linear-gradient(90deg, rgba(150, 110, 60, 0.08) 0 1px, transparent 1px 5px, rgba(150, 110, 60, 0.05) 5px 6px, transparent 6px 11px),
+        linear-gradient(90deg, #E2C9A2, #D6BA90 50%, #C7A97C);
 }
+.wall.right .upright { filter: brightness(0.94); }
 
-/* ---- a ledge. Eye level is a little above the middle: the ledge above
-        it shows its underside, the ones below show their top, deeper the
-        lower they are (--top, --under). Front lip 7px; shadow on the wall. ---- */
-.ledge {
-    --top: 0px; --under: 0px;
-    position: absolute; left: -2%; right: -2%; top: var(--y);
-    height: calc(var(--top) + 7px + var(--under));
-    /* the underside, in its own shade */
-    background: linear-gradient(transparent calc(var(--top) + 7px), #C9C5BD calc(var(--top) + 7px), #DCD9D3);
-    filter: drop-shadow(0 3px 2px rgba(80, 70, 55, 0.22)) drop-shadow(12px 30px 22px rgba(80, 70, 55, 0.24));
+/* ---- a ledge ---- */
+.shelf {
+    position: absolute; left: 0; right: 0; height: 0;
+    transform-style: preserve-3d;
 }
-.ledge::before {   /* the shelf's top, lit, brightest at its front edge */
-    content: ''; position: absolute; left: 0; right: 0; top: 0; height: var(--top);
-    background: linear-gradient(#E4E1DB, #FBFAF8);
+/* its soft shadow on the wall just under it */
+.shelf .cast {
+    position: absolute; left: 0; right: 0; top: 0; height: 12vh;
+    transform: translateZ(0.05vh);
+    background: linear-gradient(rgba(95, 85, 70, 0.24), rgba(95, 85, 70, 0.09) 35%, transparent);
 }
-.ledge::after {    /* the front lip */
-    content: ''; position: absolute; left: 0; right: 0; top: var(--top); height: 7px;
-    background: linear-gradient(#FFFFFF, var(--steel) 40%, #E4E2DD);
-    border-bottom: 1px solid var(--steel-edge);
+.wall.right .shelf .cast { background: linear-gradient(rgba(95, 85, 70, 0.3), rgba(95, 85, 70, 0.1) 40%, transparent); }
+/* the top face, lit; seen only from above */
+.shelf .top {
+    position: absolute; left: 0; right: 0; top: 0; height: var(--deep);
+    transform-origin: 50% 0; transform: rotateX(90deg);
+    backface-visibility: hidden;
+    background: linear-gradient(#E9E7E2, #FBFAF8);
 }
-.ledge.high { --under: 8px; }
-.ledge.mid { --top: 3px; }
-.ledge.low { --top: 16px; }
+/* the underside, in shade; seen only from below */
+.shelf .under {
+    position: absolute; left: 0; right: 0; top: 0; height: var(--deep);
+    transform-origin: 50% 0; transform: rotateX(-90deg) rotateY(180deg);
+    backface-visibility: hidden;
+    background: linear-gradient(#C9C5BE, #D8D5CF);
+}
+.shelf .lip {
+    position: absolute; left: 0; right: 0; top: calc(-1 * var(--lip)); height: var(--lip);
+    transform: translateZ(var(--deep));
+    background: linear-gradient(#FFFFFF, #F1EFEB);
+    box-shadow: inset 0 -1px 0 #D6D3CD;
+}
+.wall.right .shelf .lip { background: linear-gradient(#F7F6F3, #E6E4DF); }
 
 .mark {
     position: fixed; top: 18px; left: 30px; z-index: 5;
     font-size: 11px; letter-spacing: 0.32em; color: #6E6A63;
 }
 .mark span { margin-left: 1.2em; color: #A29D94; }
+
+/* a ledge's shadow fades out at its corner end instead of stopping square */
+.wall.left .shelf .cast { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 5vh), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 5vh), transparent); }
+.wall.right .shelf .cast { -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - 5vh), transparent); mask-image: linear-gradient(270deg, #000 calc(100% - 5vh), transparent); }
