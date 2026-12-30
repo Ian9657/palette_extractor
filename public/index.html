@@ -91,7 +91,7 @@
                                 <div class="upload-graphic">
                                     <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
                                 </div>
-                                <span class="drop-text">DEPOSIT OBJECT</span>
+                                <span class="drop-text">CHOOSE IMAGE</span>
                                 <span class="drop-sub">DROP · PASTE · CLICK — JPG / PNG / WEBP</span>
                             </div>
                             <input type="file" id="file-input" accept="image/*" class="sr-only" tabindex="-1">
@@ -105,7 +105,7 @@
                                 <span class="lens-tag"><i id="fig-lens-chip" class="lens-chip"></i><span id="fig-lens-readout" class="fig-lens-readout"></span></span>
                             </div>
                             <div id="loading-overlay" class="loading-overlay" style="display: none;">
-                                <span class="loading-text">CATALOGUING...</span>
+                                <span class="loading-text">SCANNING...</span>
                             </div>
                         </div>
                         <div class="settings-bar">
@@ -113,7 +113,7 @@
                             <input type="range" id="k-slider" min="3" max="8" value="5">
                             <button id="btn-reroll" class="btn-export" title="Same colour count, a different pick: re-runs clustering with the next seed">↻ REROLL</button>
                         </div>
-                        <p class="reroll-note mono-text" id="reroll-note">REROLL: SAME COUNT (5), ANOTHER PICK · SEED 1 → 2</p>
+                        <p class="reroll-note mono-text" id="reroll-note">REROLL: PICK 5 COLOURS AGAIN · RUN 1 → 2</p>
                         <!-- Sample objects: Unsplash photographs (via Lorem Picsum, id in data-id). samples.js -->
                         <div class="samples" id="samples">
                             <span class="samples-label mono-text">SAMPLES</span>
@@ -128,24 +128,24 @@
                         </div>
                     </figure>
                     <div class="feature-text">
-                        <span class="kicker mono-text" id="feature-kicker">ACCESSION — AWAITING DEPOSIT</span>
+                        <span class="kicker mono-text" id="feature-kicker">SCAN — AWAITING IMAGE</span>
                         <div class="headline-rule" id="headline-rule"></div>
                         <h2 class="headline" id="feature-headline">Nothing filed yet</h2>
                         <p class="standfirst" id="feature-standfirst">Deposit an image. It will be catalogued, measured and filed in the pages that follow.</p>
 
                         <div class="accession-card spec mono-text">
                             <div class="accession-head">
-                                <span>ACCESSION RECORD</span>
+                                <span>SCAN RECORD</span>
                                 <span id="acc-status" class="accession-status">AWAITING DEPOSIT</span>
                             </div>
                             <dl class="accession-fields" id="accession-fields">
-                                <dt>OBJ. NO.</dt>   <dd id="acc-no">—</dd>
+                                <dt>FILE NO.</dt>   <dd id="acc-no">—</dd>
                                 <dt class="rec-extra">RECEIVED</dt>   <dd class="rec-extra" id="acc-date">—</dd>
                                 <dt>SOURCE</dt>     <dd id="acc-source">—</dd>
                                 <dt class="rec-extra">DIMENSIONS</dt> <dd class="rec-extra" id="acc-dims">—</dd>
                                 <dt class="rec-extra">CHECKSUM</dt>   <dd class="rec-extra" id="acc-check">—</dd>
                                 <dt class="rec-extra">COLOURS</dt>    <dd class="rec-extra" id="acc-medium">—</dd>
-                                <dt>CONDITION</dt>  <dd id="acc-condition">—</dd>
+                                <dt>CORRECTIONS</dt>  <dd id="acc-condition">—</dd>
                                 <dt class="rec-extra">THUMBNAIL</dt>  <dd class="rec-extra" id="acc-thumb">—</dd>
                             </dl>
                             <button type="button" class="record-more" id="record-more" aria-expanded="false" aria-controls="accession-fields">FULL RECORD ▾</button>
@@ -204,7 +204,7 @@
                 <div class="entry-margin">
                     <span class="entry-no">04</span>
                     <span class="entry-label">Proof</span>
-                    <p class="entry-cap mono-text"><b>FIG. 4</b> A proof sheet, printed in the extracted inks.</p>
+                    <p class="entry-cap mono-text"><b>FIG. 4</b> The photo reprinted in its own colours. Take it apart: one film per colour.</p>
                 </div>
                 <div class="entry-body">
                     <div class="section-header">
@@ -220,7 +220,7 @@
                         </div>
                         <div class="proof-controls mono-text">
                             <button type="button" class="btn-export" id="proof-eject" aria-pressed="false">EJECT PLATES</button>
-                            <span class="proof-hint">DRAG THE FRAME, OR ← →, TO SEPARATE IT</span>
+                            <span class="proof-hint">CLICK OR DRAG THE FRAME</span>
                         </div>
                         <div class="proof-meta mono-text">
                             <span class="proof-label">REV.</span> <span id="proof-rev" class="proof-value">001</span>

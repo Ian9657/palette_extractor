@@ -129,7 +129,7 @@ async function renderCover() {
     const colX = box.x + box.w + 48, colW = W - M - colX;
     let y = box.y + 14;
     ctx.font = '600 16px "IBM Plex Mono"'; track(ctx, '0.12em');
-    ctx.fillStyle = T.signalInk; ctx.fillText(filed ? `ACCESSION — ${accNo}` : 'DEFAULT PALETTE', colX, y);
+    ctx.fillStyle = T.signalInk; ctx.fillText(filed ? `SCAN — ${accNo}` : 'DEFAULT PALETTE', colX, y);
     y += 30;
     ctx.fillStyle = theme.primary; ctx.fillRect(colX, y, 84, 12);
     y += 30;
@@ -150,7 +150,7 @@ async function renderCover() {
     const spec = [
         ['RECEIVED', document.getElementById('acc-date').textContent],
         ['COLOURS', document.getElementById('acc-medium').textContent],
-        ['CONDITION', document.getElementById('acc-condition').textContent],
+        ['CORRECTIONS', document.getElementById('acc-condition').textContent],
         ['STATUS', filed ? 'FILED' : 'DEFAULT']
     ];
     ctx.font = '600 14px "IBM Plex Mono"'; track(ctx, '0.08em');

@@ -21,18 +21,29 @@ function writeFeature(p, fromStorage) {
     const k = Object.keys(theme).length;
     mag('feature-headline').textContent = colourName(theme.primary);
     mag('headline-rule').style.setProperty('--headline-colour', theme.primary);
-    mag('feature-kicker').textContent = `ACCESSION — ${mag('acc-no').textContent}`;
+    mag('feature-kicker').textContent = `SCAN — ${mag('acc-no').textContent}`;
 
+    if (p.shared && !currentImgEl) {
+        mag('feature-standfirst').textContent = `${k} colours from a shared link. No image came with them.`;
+        return;
+    }
     if (fromStorage || !currentImgEl) {
         mag('feature-standfirst').textContent = `${k} colours, retrieved from storage. The source image was not kept.`;
         return;
     }
+    // an archived palette laid over the photo on the page: its numbers belong
+    // to another image, so none are given for this one
+    if (p.archived) {
+        mag('feature-standfirst').textContent = `Archived palette applied. These ${k} colours come from an earlier image, not from this photo.`;
+        return;
+    }
     // Count, size and date each have one place (slider, record, masthead), so the
-    // opener only says what the numbers don't: which colour holds the surface
+    // opener only says what the numbers don't: which colour holds the surface.
+    // (A share of the source photo; the proof below gives shares of the proof)
     mag('feature-standfirst').textContent = p.coverage != null
-        ? `${colourName(theme.bg)} holds ${100 - p.coverage}% of the surface.`
+        ? `${colourName(theme.bg)} holds ${100 - p.coverage}% of the source photo.`
         : 'Drawn from the image as received.';
-    mag('fig1-cap').textContent = 'Inside the lens, the same image in its catalogued colours.';
+    mag('fig1-cap').textContent = 'Inside the lens, the same image in its extracted colours.';
 }
 
 // ---- Errors and copies: said in place, never in a browser dialog ----
@@ -41,11 +52,16 @@ copyText = text => Promise.resolve().then(() => navigator.clipboard.writeText(te
 // A button says how its action went for a moment, in --danger if it failed;
 // a failure comes in as a lost signal: the words decode in under a channel split
 function flagButton(btn, text, label) {
+    // the resting label is kept on the button: a click during the flag would
+    // otherwise take COPIED for the label
+    if (!btn.dataset.label) btn.dataset.label = label;
+    label = btn.dataset.label;
+    clearTimeout(btn._restore);
     const failed = / FAILED$/.test(text);
     btn.classList.toggle('failed', failed);
     if (failed) { FX.decode(btn, text, 260); FX.split(btn, 300); }
     else btn.textContent = text;
-    setTimeout(() => { btn.textContent = label; btn.classList.remove('failed'); }, 1500);
+    btn._restore = setTimeout(() => { btn.textContent = label; btn.classList.remove('failed'); }, 1500);
 }
 // An image that can't be deposited is reported in Fig. 1's caption; the next
 // deposit writes the caption afresh
@@ -121,7 +137,7 @@ function endScan() {
 function renderStrip(theme) {
     const colors = Object.values(theme);
     mag('specimen-strip-chips').innerHTML = colors.map(c => `<span style="background:${c}"></span>`).join('');
-    mag('specimen-strip-label').textContent = `${mag('acc-no').textContent} · ${colors.length}`;
+    mag('specimen-strip-label').textContent = `${colors.length} COLOURS · ${mag('acc-no').textContent}`;
     mag('specimen-strip').hidden = false;
 }
 
@@ -138,6 +154,7 @@ on('swatches', () => {
         const line = document.createElement('div');
         line.className = 'swatch-oklch';
         line.textContent = oklchLine(palette.theme[keys[i]]);
+        line.title = 'Lightness · chroma (how vivid) · hue, in OKLCH';
         line.title = oklchString(palette.theme[keys[i]]);
         swatch.querySelector('.swatch-footer').appendChild(line);
     });

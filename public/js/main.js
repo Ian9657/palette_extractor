@@ -244,16 +244,19 @@ function endExtraction() {
 
 // ---- Image Processing ----
 function processImage(file) {
-    emit('deposit', file, isExtracting);
-    if (isExtracting) { pendingFile = file; return; }
+    if (isExtracting) { emit('deposit', file, true); pendingFile = file; return; }
     fileInput.value = '';   // so choosing the same file again still fires
 
+    // The record, the figure and the proof change only once the image has
+    // decoded: a file that can't be read leaves the last object as it was
+    // (name, number, palette, preview) and only the error is reported
     const deposit = ++depositCount;
     const img = new Image();
     img.onload = async () => {
         let bytes = null;
         try { bytes = new Uint8Array(await file.arrayBuffer()); } catch { /* the browser still has it */ }
         if (deposit !== depositCount) return;
+        emit('deposit', file, false);
         currentReading = readPixels(img, bytes, READ_SIZE);
         if (dropContent) dropContent.hidden = true;
         dropZone.classList.add('has-image');
@@ -264,7 +267,7 @@ function processImage(file) {
         selectionRectDom = null;
         extractColorsVisualized(img);
     };
-    img.onerror = () => { isExtracting = false; reportError('IMAGE LOAD FAILED'); };
+    img.onerror = () => { if (deposit !== depositCount) return; isExtracting = false; URL.revokeObjectURL(img.src); reportError('IMAGE LOAD FAILED'); };
     img.src = URL.createObjectURL(file);
 }
 
@@ -282,7 +285,7 @@ if (kSlider) {
 // Says on the page (touch has no tooltip) what REROLL changes and what it keeps
 const rerollNote = document.getElementById('reroll-note');
 function updateRerollNote() {
-    if (rerollNote) rerollNote.textContent = `REROLL: SAME COUNT (${currentK}), ANOTHER PICK · SEED ${currentSeed} → ${currentSeed + 1}`;
+    if (rerollNote) rerollNote.textContent = `REROLL: PICK ${currentK} COLOURS AGAIN · RUN ${currentSeed} → ${currentSeed + 1}`;
 }
 
 // Randomness is opt-in: same image + same seed always gives the same palette
@@ -628,8 +631,8 @@ function applyMockupTheme() {
 
     if (btnInvert) {
         btnInvert.textContent = `◐ ${isDarkTheme(theme) ? 'DARK' : 'LIGHT'}${proofInverted ? ' · DERIVED' : ''}`;
-        btnInvert.title = proofInverted ? 'Showing the derived opposite mode; click for the extracted theme'
-                                        : 'Showing the extracted theme; click to preview the derived opposite mode';
+        btnInvert.title = proofInverted ? 'Light and dark colours swapped; click for the colours as extracted'
+                                        : 'Click to preview the proof with its light and dark colours swapped';
     }
     emit('proof-theme');
 }
@@ -700,7 +703,7 @@ function renderSwatches() {
 
         swatch.innerHTML = `
             <div class="swatch-content">
-                <div class="swatch-header">${names[index]}${badges}</div>
+                <div class="swatch-header"><span class="swatch-role">${names[index]}</span>${badges}</div>
                 <div class="swatch-footer mono-text">
                     <div class="swatch-hex">${color}</div>
                     <div class="swatch-rating"><span>${colorName}</span></div>
@@ -752,11 +755,13 @@ function renderSwatches() {
                 else swapRoles(swapFrom, key);
                 return;
             }
+            // the hex comes back from the colour itself, never from what the
+            // label said at the click (a second click would read COPIED)
             const hexEl = swatch.querySelector('.swatch-hex');
-            const originalText = hexEl.innerText;
             copyText(color).then(() => 'COPIED', () => 'COPY FAILED').then(label => {
+                clearTimeout(hexEl._restore);
                 hexEl.innerText = label;
-                setTimeout(() => { hexEl.innerText = originalText; }, 1000);
+                hexEl._restore = setTimeout(() => { hexEl.innerText = color; }, 1000);
             });
         });
         paletteContainer.appendChild(swatch);
@@ -767,7 +772,7 @@ function renderSwatches() {
         const notes = [];
         if (swapFrom) notes.push(`SWAP: PICK A ROLE TO TRADE WITH ${names[keys.indexOf(swapFrom)]} (ESC TO CANCEL)`);
         if (palette.lowChroma) notes.push('LOW-CHROMA IMAGE — PRIMARY / ACCENT ROLES ARE NOMINAL');
-        if (Object.keys(adjusted).length) notes.push('ADJ = LIGHTNESS SHIFTED (HUE KEPT) TO MEET WCAG: TEXT 4.5:1, PRIMARY 3:1 ON BASE');
+        if (Object.keys(adjusted).length) notes.push('ADJ = MADE LIGHTER OR DARKER, SAME HUE, SO IT READS ON BASE (TEXT 4.5:1, PRIMARY 3:1)');
         if (Object.keys(generated).length) notes.push(`GEN = NOT IN THE IMAGE; DERIVED BECAUSE IT HAS FEWER THAN ${k} DISTINCT COLOURS`);
         paletteNotes.innerHTML = notes.map(n => `<div>${n}</div>`).join('');
         paletteNotes.hidden = notes.length === 0;
@@ -871,6 +876,8 @@ function renderA11yMatrix() {
 
 // ---- Colour-vision deficiency preview ----
 const CVD_LABELS = { protan: 'PROTAN', deutan: 'DEUTAN', tritan: 'TRITAN' };
+// the short names are the standard ones; what each means is said on hover
+const CVD_HINTS = { NORMAL: 'Typical colour vision', PROTAN: 'Protanopia: red-blind (about 1% of men)', DEUTAN: 'Deuteranopia: green-blind, the most common kind (about 1% of men)', TRITAN: 'Tritanopia: blue-blind (rare)' };
 
 function renderCvdPanel() {
     if (!cvdPanel) return;
@@ -882,7 +889,7 @@ function renderCvdPanel() {
 
     let html = '';
     for (const [label, sim] of rows) {
-        html += `<div class="cvd-row"><span class="cvd-label">${label}</span><div class="cvd-strip">`;
+        html += `<div class="cvd-row"><span class="cvd-label" title="${CVD_HINTS[label]}">${label}</span><div class="cvd-strip">`;
         keys.forEach((key, i) => {
             const hex = sim(theme[key]);
             html += `<div style="background:${hex}" title="${names[i]} ${hex}"></div>`;
@@ -913,7 +920,7 @@ function paletteFromHash() {
     if (!keys) return null;
     const theme = {};
     keys.forEach((key, i) => { theme[key] = '#' + hexes[i].toUpperCase(); });
-    return { theme, coverage: null, adjusted: {}, generated: {}, lowChroma: false, seed: null };
+    return { theme, coverage: null, adjusted: {}, generated: {}, lowChroma: false, seed: null, shared: true };
 }
 
 if (btnCopyLink) {
@@ -954,11 +961,17 @@ function renderSwatchList(container, items, emptyText) {
             colorDiv.style.backgroundColor = color;
             div.appendChild(colorDiv);
         });
-        div.addEventListener('click', () => {
+        const apply = () => {
             currentK = Object.keys(item.theme).length;
             if (kSlider) { kSlider.value = currentK; kValue.textContent = currentK; } updateRerollNote();
-            setPalette({ adjusted: {}, generated: {}, lowChroma: false, coverage: null, seed: null, ...item }, false);
-        });
+            setPalette({ adjusted: {}, generated: {}, lowChroma: false, coverage: null, seed: null, ...item, archived: true }, false);
+        };
+        // a button for keys too: Tab reaches it, Enter or Space applies it
+        div.tabIndex = 0;
+        div.setAttribute('role', 'button');
+        div.setAttribute('aria-label', `Apply archived palette: ${Object.values(item.theme).join(', ')}`);
+        div.addEventListener('click', apply);
+        div.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); apply(); } });
         container.appendChild(div);
     });
 }

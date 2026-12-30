@@ -748,3 +748,15 @@ h2 { font-size: 2rem; letter-spacing: -0.02em; }
 .cvd-strip > div { flex: 1; }
 .cvd-warning { margin-top: 0.5rem; color: #c0392b; }
 .cvd-ok { margin-top: 0.5rem; opacity: 0.6; }
+
+/* the role name gives way before its ADJ/GEN mark does */
+.swatch-header { display: flex; align-items: center; min-width: 0; }
+.swatch-role { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.swatch-adj { flex-shrink: 0; }
+
+/* Tablet with 7–8 colours: two rows of swatches, so role names and hex keep a readable size */
+@media (min-width: 601px) and (max-width: 1100px) {
+    .palette:has(> .swatch:nth-child(7)) { flex-wrap: wrap; height: 260px; }
+    .palette:has(> .swatch:nth-child(7)) > .swatch { flex: 1 0 25%; height: 50%; border-bottom: 2px solid var(--border-color); }
+    .palette:has(> .swatch:nth-child(7)) > .swatch:nth-child(4n) { border-right: none; }
+}

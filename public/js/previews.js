@@ -51,8 +51,8 @@ function renderThumbNote() {
     const kb = Math.round(Object.values(thumbs).reduce((s, t) => s + t.src.length, 0) / 1024);
     const note = pv('thumb-note');
     note.innerHTML = n
-        ? `THUMBNAILS — ${n} KEPT · ${kb} KB · stored only in this browser (localStorage › <code>${THUMBS_KEY}</code>), never uploaded. <button type="button" id="thumb-clear">CLEAR</button>`
-        : `THUMBNAILS — none kept. Filing an image stores a ${THUMB_SIZE}px copy in this browser only (localStorage › <code>${THUMBS_KEY}</code>).`;
+        ? `THUMBNAILS — ${n} KEPT · ${kb} KB · stored only in this browser, never uploaded. <button type="button" id="thumb-clear">CLEAR</button>`
+        : `THUMBNAILS — none kept. Filing an image stores a ${THUMB_SIZE}px copy in this browser only, never uploaded.`;
     const btn = pv('thumb-clear');
     if (btn) btn.addEventListener('click', () => { thumbs = {}; saveThumbs(); renderThumbNote(); });
 }
@@ -66,7 +66,7 @@ function showArchivedSource(kept) {
     if (kept) {
         img.src = kept.src;
         pv('acc-no').textContent = kept.no;
-        pv('feature-kicker').textContent = `ACCESSION — ${kept.no}`;
+        pv('feature-kicker').textContent = `SCAN — ${kept.no}`;
         pv('feature-standfirst').textContent = `${Object.keys(palette.theme).length} colours, retrieved from storage. Only a ${THUMB_SIZE}px thumbnail of the source was kept, in this browser.`;
         pv('fig1-cap').textContent = `${kept.no}, as archived — a ${THUMB_SIZE}px thumbnail. Drop, paste or click to deposit a new image.`;
     }
@@ -84,7 +84,7 @@ on('palette', (next, saveToHistory) => {
         };
         pruneThumbs();
         pv('acc-thumb').textContent = saveThumbs()
-            ? `SAVED IN THIS BROWSER (localStorage › ${THUMBS_KEY})`
+            ? 'SAVED IN THIS BROWSER'
             : 'NOT SAVED — BROWSER STORAGE UNAVAILABLE';
     } else if (!saveToHistory) {
         const kept = thumbs[themeKey(next.theme)];

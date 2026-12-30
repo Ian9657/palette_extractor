@@ -27,10 +27,10 @@ function renderCondition(p) {
     const adj = Object.keys(p.adjusted || {}).length;
     const gen = Object.keys(p.generated || {}).length;
     const parts = [];
-    if (adj) parts.push(`${adj} ADJUSTED FOR CONTRAST`);
-    if (gen) parts.push(`${gen} GENERATED`);
-    if (p.lowChroma) parts.push('LOW CHROMA');
-    return parts.length ? parts.join(' · ') : 'INTACT';
+    if (adj) parts.push(`${adj} MADE READABLE`);
+    if (gen) parts.push(`${gen} ADDED`);
+    if (p.lowChroma) parts.push('MUTED PHOTO');
+    return parts.length ? parts.join(' · ') : 'NONE NEEDED';
 }
 
 on('deposit', (file, queued) => {
@@ -45,7 +45,7 @@ on('deposit', (file, queued) => {
     accEl('acc-check').textContent = '—';
     accEl('acc-medium').textContent = '—';
     accEl('acc-condition').textContent = '—';
-    setStatus('CATALOGUING');
+    setStatus('SCANNING');
     renderTotal();
 });
 
@@ -62,10 +62,15 @@ on('palette', (next, saveToHistory) => {
         accEl('acc-dims').textContent = `${currentImgEl.naturalWidth} × ${currentImgEl.naturalHeight} PX`;
         accEl('acc-check').textContent = pixelChecksum(currentReading.data);
         setStatus('FILED');
+    } else if (next.shared && !pendingSource) {
+        accEl('acc-no').textContent = 'SHARED LINK';
+        setStatus('SHARED PALETTE');
     } else if (!pendingSource) {
-        // Opened from the archive, favourites or a shared link: no intake record
+        // Opened from the archive or favourites: no intake record
         accEl('acc-no').textContent = 'FROM STORAGE';
         setStatus('RETRIEVED');
+    } else if (next.archived) {
+        setStatus('ARCHIVED PALETTE APPLIED');
     } else {
         setStatus('AMENDED');
     }
