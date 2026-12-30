@@ -104,14 +104,19 @@
         const v = VOLS[+a.dataset.vol], go = () => { location.href = a.getAttribute('href'); };
         try { sessionStorage.setItem('shelf.out', JSON.stringify({ vol: +a.dataset.vol, t: Date.now() })); } catch {}
         if (reduce) { body.classList.add('leaving'); setTimeout(go, 200); return; }
+        // one motion, its parts overlapping: off the shelf into your hands;
+        // the cover opens as it arrives, onto the volume's ground; that
+        // ground fills the view; the volume's page takes over from it
+        body.style.setProperty('--tone', getComputedStyle(a).getPropertyValue('--tone'));
         a.classList.add('go');
         body.classList.add('reading');
         a.style.zIndex = 3;
-        await fly(a, restPose(v), handsPose(), 950);
+        fly(a, restPose(v), handsPose(), 680);
+        await wait(430);
         a.classList.add('open');
-        await wait(550);
+        await wait(280);
         body.classList.add('leaving');
-        await wait(350);
+        await wait(320);
         go();
     }));
 
@@ -131,16 +136,22 @@
         if (!a) return;
         const v = VOLS[out.vol];
         busy = true;
-        body.classList.add('snap', 'reading', 'leaving');      // in place at once: white, then the room
-        a.classList.add('go'); a.style.zIndex = 3; a.style.transform = toLocal(v.wall, handsPose());
+        // in place at once, as the way in ended: the volume's ground over
+        // everything, the copy open in your hands; then the ground clears,
+        // the cover closes and the copy goes back, the room coming up
+        body.style.setProperty('--tone', getComputedStyle(a).getPropertyValue('--tone'));
+        body.classList.add('snap', 'reading', 'leaving');
+        a.classList.add('go', 'open'); a.style.zIndex = 3; a.style.transform = toLocal(v.wall, handsPose());
         void a.offsetWidth;
         body.classList.remove('snap');
         await new Promise(requestAnimationFrame);
         body.classList.remove('leaving');
-        await wait(500);
+        await wait(120);
+        a.classList.remove('open');
+        await wait(260);
         a.classList.add('homing'); a.classList.remove('go');      // the shelf's light comes back onto it
         body.classList.remove('reading');
-        await fly(a, handsPose(), restPose(v), 950);
+        await fly(a, handsPose(), restPose(v), 700);
         a.classList.remove('homing'); a.style.zIndex = '';
         busy = false;
     };
