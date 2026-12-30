@@ -9,34 +9,15 @@
     <link rel="stylesheet" href="collection.css">
 </head>
 <body>
-    <main class="room">
-        <div class="wall"></div>
-        <div class="floor"></div>
-        <div class="glow" aria-hidden="true"></div>
-        <div class="spill" aria-hidden="true"></div>
-
-        <p class="mark">PALETTE <span class="mark-count"></span></p>
-
-        <!-- a wire rack by the shop door: the latest issues face out on it,
-             back issues lie in the basket at its foot (collection.js) -->
-        <div class="rack">
-            <div class="frame back">
-                <span class="bar top"></span>
-                <span class="post left"></span>
-                <span class="post right"></span>
-                <span class="bar base"></span>
-                <span class="foot left"></span>
-                <span class="foot right"></span>
-            </div>
-            <div class="slots"></div>
-            <div class="frame front"><span class="bar lip"></span></div>
-            <button class="basket" type="button" aria-label="Back issues">
-                <span class="pile"></span>
-                <span class="basket-wire"></span>
-                <span class="tag basket-tag"></span>
-            </button>
-        </div>
+    <!-- a corner of a shop wall in daylight: one wooden upright, thin white
+         ledges running past both edges of the frame. Background only. -->
+    <main class="wall">
+        <div class="daylight" aria-hidden="true"></div>
+        <div class="upright" aria-hidden="true"></div>
+        <div class="ledge high" style="--y: 7%"></div>
+        <div class="ledge mid" style="--y: 49%"></div>
+        <div class="ledge low" style="--y: 92%"></div>
+        <p class="mark">PALETTE <span>VOLUMES 01–02</span></p>
     </main>
-    <script src="collection.js"></script>
 </body>
 </html>
