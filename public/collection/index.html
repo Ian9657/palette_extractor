@@ -10,31 +10,40 @@
 </head>
 <body>
     <main class="room">
+        <div class="wall"></div>
+        <div class="floor"></div>
+        <div class="glow" aria-hidden="true"></div>
+        <div class="spill" aria-hidden="true"></div>
+
         <p class="mark">PALETTE <span>VOLUMES 01–02</span></p>
 
-        <div class="spill" aria-hidden="true"></div>
-        <div class="view">
-            <div class="table">
-                <a class="mag" href="../zine/" data-vol="01" data-page="#F4F0E8"
-                   data-inks="#EF4444 #3B82F6 #F5F0E8" style="--x: 31%; --y: 46%; --r: -3deg">
-                    <span class="pool"></span>
-                    <span class="shadow"></span>
-                    <span class="book">
-                        <span class="cover blank"><span>VOL. 01</span><em>COVER</em></span>
-                    </span>
-                    <span class="label"><b>VOL. 01</b> APRIL 2026</span>
-                </a>
+        <!-- a wire magazine rack by the shop door, one slot per issue -->
+        <div class="rack">
+            <span class="bar top"></span>
+            <span class="post left"></span>
+            <span class="post right"></span>
+            <span class="bar base"></span>
+            <span class="foot left"></span>
+            <span class="foot right"></span>
 
-                <a class="mag" href="../" data-vol="02" data-page="#111927"
-                   data-inks="#3875DA #ED6304 #F4A30A #00E5FF" style="--x: 69%; --y: 47%; --r: 2.5deg">
-                    <span class="pool"></span>
-                    <span class="shadow"></span>
-                    <span class="book">
-                        <span class="cover blank"><span>VOL. 02</span><em>COVER</em></span>
-                    </span>
-                    <span class="label"><b>VOL. 02</b> DECEMBER 2026</span>
-                </a>
+            <div class="slots">
+                <div class="slot">
+                    <a class="mag" href="../zine/" data-page="#F4F0E8" data-inks="#EF4444 #3B82F6 #F5F0E8">
+                        <span class="shadow"></span>
+                        <span class="book"><span class="cover blank"><span>VOL. 01</span><em>COVER</em></span></span>
+                    </a>
+                    <span class="tag"><b>VOL. 01</b>APR 2026</span>
+                </div>
+                <div class="slot">
+                    <a class="mag" href="../" data-page="#111927" data-inks="#3875DA #ED6304 #F4A30A #00E5FF">
+                        <span class="shadow"></span>
+                        <span class="book"><span class="cover blank"><span>VOL. 02</span><em>COVER</em></span></span>
+                    </a>
+                    <span class="tag"><b>VOL. 02</b>DEC 2026</span>
+                </div>
             </div>
+
+            <span class="bar lip"></span>
         </div>
     </main>
     <script src="collection.js"></script>

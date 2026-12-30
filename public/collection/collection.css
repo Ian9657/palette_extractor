@@ -1,92 +1,127 @@
-/* Volumes: the issues lie flat on one dark table, each under its own light.
-   The camera never moves; only a magazine does. Hovering one lets its
-   colours spill onto the table around it. */
+/* Volumes: dusk outside a small shop. Light from its window falls on a
+   wire rack by the door; the issues lean in it, covers out. The view is
+   straight on and never moves; only a magazine does. */
 
 :root {
-    --room: #05080E;       /* deeper than either volume's darkest ink */
-    --table: #0A0F19;
-    --label: #6B7383;
-    --w: min(23vw, 42vh);
+    --wall: #0B0F17;
+    --ground: #07090E;
+    --metal: #5E5A53;
+    --metal-lit: #9A948A;
+    --w: min(21vw, 33vh);              /* one issue */
+    --h: calc(var(--w) * 4 / 3);
+    --gap: calc(var(--w) * 0.16);
+    --legs: calc(var(--h) * 0.2);
+    --floor: 17vh;                     /* height of the ground line */
 }
 
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; }
 body {
-    background: var(--room);
-    color: var(--label);
+    background: var(--wall);
     font-family: 'IBM Plex Mono', monospace;
     overflow: hidden;
     -webkit-font-smoothing: antialiased;
 }
-
 .room { position: fixed; inset: 0; }
 
+/* ---- the place ---- */
+.wall { position: absolute; inset: 0; background: var(--wall); }
+.floor {
+    position: absolute; left: 0; right: 0; bottom: 0; height: var(--floor);
+    background: linear-gradient(var(--ground), #050609);
+    border-top: 1px solid #161A22;
+}
+/* the shop window's light: a warm slab falling from the left, centred on the rack */
+.glow {
+    position: absolute; inset: 0; pointer-events: none;
+    background:
+        radial-gradient(34vw 46vh at 50% 58%, rgba(255, 206, 150, 0.13), transparent 72%),
+        radial-gradient(60vw 30vh at 50% calc(100% - var(--floor)), rgba(255, 206, 150, 0.06), transparent 70%);
+}
+.glow::before {
+    content: ''; position: absolute; inset: 0;
+    background: rgba(255, 214, 165, 0.035);
+    clip-path: polygon(30% 0, 50% 0, 70% 100%, 40% 100%);
+}
+.glow { filter: blur(60px); }   /* blurs the slab's edges after its clip */
+
 .mark {
-    position: fixed; top: 28px; left: 32px; z-index: 3;
+    position: fixed; top: 28px; left: 32px; z-index: 5;
     font-size: 11px; letter-spacing: 0.32em; color: #8A91A0;
 }
 .mark span { margin-left: 1.2em; color: #4A5161; }
 
-/* ---- the table, seen straight from above: it is the whole room ---- */
-.view, .table { position: absolute; inset: 0; }
+/* ---- the rack ---- */
+.rack {
+    position: absolute; left: 50%; bottom: var(--floor);
+    width: calc(var(--w) * 2 + var(--gap) * 3);
+    height: calc(var(--legs) + var(--h));
+    transform: translateX(-50%);
+}
+.bar, .post, .foot { position: absolute; background: var(--metal); border-radius: 1px; }
+.post { bottom: 0; top: calc(var(--h) * 0.34); width: 2.5px; }
+.post.left { left: 0; } .post.right { right: 0; }
+.bar { left: 0; right: 0; height: 2px; }
+.bar.top { top: calc(var(--h) * 0.34); }
+.bar.base { bottom: var(--legs); }
+.bar.lip {   /* the front wire the issues lean against */
+    bottom: calc(var(--legs) + var(--h) * 0.2); height: 3px; z-index: 3;
+    background: linear-gradient(var(--metal-lit), var(--metal));
+    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.5);
+}
+.foot { bottom: -1px; width: calc(var(--w) * 0.22); height: 3px; }
+.foot.left { left: calc(var(--w) * -0.08); } .foot.right { right: calc(var(--w) * -0.08); }
 
-/* ---- one magazine ---- */
+.slots {
+    position: absolute; left: var(--gap); right: var(--gap); bottom: calc(var(--legs) + 2px);
+    display: flex; gap: var(--gap); z-index: 2;
+}
+.slot { position: relative; width: var(--w); height: var(--h); }
+
+/* ---- one issue ---- */
 .mag {
-    position: absolute; left: var(--x); top: var(--y);
-    width: var(--w); aspect-ratio: 3 / 4;
-    transform: translate(-50%, -50%) rotateZ(var(--r));
-    text-decoration: none; color: inherit;
-    outline: none;
-    cursor: pointer;
-}
-/* the light it lies under: a soft warm pool on the table */
-.pool {
-    position: absolute; inset: -45% -55%;
-    background: radial-gradient(closest-side, rgba(255, 244, 226, 0.16), rgba(255, 244, 226, 0.05) 55%, transparent);
-    transition: opacity 0.6s ease;
-    opacity: 0.8;
-    pointer-events: none;
-}
-.shadow {
-    position: absolute; inset: 0;
-    background: rgba(0, 0, 0, 0.85);
-    filter: blur(6px);
-    transform: translate(6px, 8px);
-    transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1), filter 0.45s, opacity 0.45s;
+    position: absolute; inset: 0; display: block;
+    text-decoration: none; outline: none; cursor: pointer;
+    transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 .book {
     position: absolute; inset: 0;
-    transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1), filter 0.6s ease;
-    /* the page block under the cover: a few hairlines of paper */
-    box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.4), 2px 2px 0 #B4AFA6;
+    box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.4);
+    transition: filter 0.6s ease;
 }
-/* the light falls from above the far edge: the cover is brightest there */
+/* leaning back: the top edge sits a little out of the light */
 .book::after {
     content: ''; position: absolute; inset: 0; pointer-events: none;
-    background: radial-gradient(120% 90% at 50% 20%, rgba(255, 250, 240, 0.06), transparent 60%, rgba(0, 0, 0, 0.14));
+    background: linear-gradient(rgba(0, 0, 0, 0.16), transparent 35%, transparent 80%, rgba(0, 0, 0, 0.08));
 }
-.label {
-    position: absolute; left: 0; top: calc(100% + 26px);
-    font-size: 11px; letter-spacing: 0.22em; white-space: nowrap;
-    color: var(--label);
-    transition: color 0.4s;
+.shadow {   /* on the wall behind, thrown right by the window on the left */
+    position: absolute; inset: 0;
+    background: rgba(0, 0, 0, 0.7);
+    filter: blur(10px);
+    transform: translate(10px, 6px);
+    transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1), filter 0.45s, opacity 0.45s;
 }
-.label b { font-weight: 600; color: #A9B0BE; margin-right: 0.9em; }
+/* a small paper card clipped to the front wire */
+.tag {
+    position: absolute; left: 50%; top: calc(80% + 3px); z-index: 4;
+    transform: translateX(-50%);
+    padding: 5px 8px 6px;
+    background: #D9D4CA; color: #3A3832;
+    font-size: clamp(8px, calc(var(--w) * 0.032), 11px); letter-spacing: 0.16em; white-space: nowrap;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45);
+}
+.tag b { font-weight: 600; margin-right: 0.8em; }
 
-.mag:hover .book, .mag:focus-visible .book { transform: translate(-3px, -5px) scale(1.012); }
-.mag:hover .shadow, .mag:focus-visible .shadow { transform: translate(14px, 22px) scale(1.04); filter: blur(18px); opacity: 0.7; }
-.mag:hover .pool, .mag:focus-visible .pool { opacity: 1; }
-.mag:hover .label, .mag:focus-visible .label { color: #C9CED8; }
-.table:has(.mag:hover) .mag:not(:hover) .book,
-.table:has(.mag:focus-visible) .mag:not(:focus-visible) .book { filter: brightness(0.55); }
-.table:has(.mag:hover) .mag:not(:hover) .pool { opacity: 0.4; }
+.mag:hover, .mag:focus-visible { transform: translateY(calc(var(--h) * -0.1)); }
+.mag:hover .shadow, .mag:focus-visible .shadow { transform: translate(16px, 14px); filter: blur(16px); opacity: 0.8; }
+.slots:has(.mag:hover) .mag:not(:hover) .book,
+.slots:has(.mag:focus-visible) .mag:not(:focus-visible) .book { filter: brightness(0.6); }
 
-/* the hovered issue's inks, cast onto the table */
+/* the lifted issue's inks, cast onto the wall and ground around it */
 .spill {
-    position: fixed; inset: 0; pointer-events: none;
+    position: absolute; inset: 0; pointer-events: none;
     mix-blend-mode: screen;
-    opacity: 0;
-    transition: opacity 0.7s ease;
+    opacity: 0; transition: opacity 0.7s ease;
     filter: blur(30px);
 }
 .spill.on { opacity: 1; }
@@ -101,16 +136,14 @@ body {
 }
 .blank em { font-style: normal; align-self: center; margin-bottom: 40%; opacity: 0.6; }
 
-/* ---- picking one up ---- */
-.room::after {   /* the room dims when an issue is picked up */
-    content: ''; position: fixed; inset: 0; z-index: 2; pointer-events: none;
-    background: var(--room); opacity: 0; transition: opacity 0.6s ease;
+/* ---- taking one out ---- */
+.room::after {
+    content: ''; position: fixed; inset: 0; z-index: 6; pointer-events: none;
+    background: var(--wall); opacity: 0; transition: opacity 0.6s ease;
 }
-.room.leaving::after { opacity: 0.72; }
-.room.leaving .mark, .room.leaving .spill { transition: opacity 0.4s; opacity: 0; }
-
+.room.leaving::after { opacity: 0.75; }
 .lift {
-    position: fixed; z-index: 4; pointer-events: none;
+    position: fixed; z-index: 7; pointer-events: none;
     transform-style: preserve-3d;
     transition: transform 0.6s cubic-bezier(0.25, 0.75, 0.2, 1);
 }
@@ -124,20 +157,14 @@ body {
 }
 .lift .front .cover { position: absolute; inset: 0; }
 .flood {
-    position: fixed; inset: 0; z-index: 5; pointer-events: none;
-    background: var(--page); opacity: 0;
-    transition: opacity 0.25s ease;
+    position: fixed; inset: 0; z-index: 8; pointer-events: none;
+    background: var(--page); opacity: 0; transition: opacity 0.25s ease;
 }
 .flood.on { opacity: 1; }
 
-/* ---- narrow: one above the other ---- */
 @media (max-width: 700px) {
-    :root { --w: min(52vw, 30vh); }
-    .mag[data-vol="01"] { --x: 50% !important; --y: 28% !important; }
-    .mag[data-vol="02"] { --x: 50% !important; --y: 72% !important; }
-    .label { font-size: 9px; top: calc(100% + 14px); }
+    :root { --w: 38vw; --floor: 14vh; }
 }
-
 @media (prefers-reduced-motion: reduce) {
-    .book, .shadow, .pool, .spill, .label { transition: none; }
+    .mag, .shadow, .book, .spill { transition: none; }
 }
