@@ -2,7 +2,7 @@
 // thread, so the page keeps scrolling while a cut is developed. The page
 // sends the working-size pixels of a new photo once (cut and framed there,
 // since only it can read an image); every later message reuses them.
-// Replies carry one RGBA buffer per plate, bottom to top, K last.
+// Replies carry, per ink, a solid plate and a film, back to front.
 importScripts('color.js');
 
 let W = 960, H = 540, S = 1;
@@ -275,44 +275,7 @@ function analyse(src, theme) {
     const dog = new Float32Array(n);
     for (let p = 0; p < n; p++) dog[p] = g1[p] - g2[p];
 
-    // Salient shapes for the afterimages: top 5% of saliency, outside the darkest cel
-    // saliency only picks the subject, so a quarter-size reading is enough
-    const sw = Math.max(16, w >> 2), sh = Math.max(9, h >> 2), small = new Uint8ClampedArray(sw * sh * 4);
-    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
-        const q = ((y * h / sh | 0) * w + (x * w / sw | 0)) * 4, o = (y * sw + x) * 4;
-        small[o] = data[q]; small[o + 1] = data[q + 1]; small[o + 2] = data[q + 2]; small[o + 3] = 255;
-    }
-    const salSmall = saliencyMap(small, sw, sh), sal = new Float32Array(n);
-    for (let p = 0; p < n; p++) sal[p] = salSmall[Math.min(sh - 1, (p / w | 0) * sh / h | 0) * sw + Math.min(sw - 1, (p % w) * sw / w | 0)];
-    const sorted = Float32Array.from(sal).sort();
-    const cut = sorted[Math.floor(n * 0.95)];
-    const darkest = pal.reduce((m, q, j) => (q.L < pal[m].L ? j : m), 0);
-    // close the scattered salient pixels into shapes, then keep the biggest
-    const blob = new Float32Array(n);
-    for (let p = 0; p < n; p++) blob[p] = sal[p] >= cut && label[p] !== darkest ? 1 : 0;
-    boxBlur(blob, w, h, pa(6)); boxBlur(blob, w, h, pa(6));
-    const comp = new Int32Array(n).fill(-1), sizes = [];
-    const stack = [];
-    for (let p0 = 0; p0 < n; p0++) {
-        if (blob[p0] < 0.3 || comp[p0] >= 0) continue;
-        const id = sizes.length; let size = 0;
-        comp[p0] = id; stack.push(p0);
-        while (stack.length) {
-            const p = stack.pop(); size++;
-            const xx = p % w;
-            for (const q of [p - 1, p + 1, p - w, p + w]) {
-                if (q < 0 || q >= n || (q === p - 1 && xx === 0) || (q === p + 1 && xx === w - 1)) continue;
-                if (comp[q] < 0 && blob[q] >= 0.3) { comp[q] = id; stack.push(q); }
-            }
-        }
-        sizes.push(size);
-    }
-    const keep = sizes.map((sz, id) => [sz, id]).sort((u, v) => v[0] - u[0]).slice(0, 1)
-        .filter(([sz]) => sz > n * 0.004).map(([, id]) => id);
-    const salient = new Float32Array(n);
-    for (let p = 0; p < n; p++) salient[p] = comp[p] >= 0 && keep.includes(comp[p]) ? 1 : 0;
-
-    // ---- Film separation only (EJECT, composeFilm): honest ink sources ----
+    // ---- Honest ink sources ----
     // Every ink a pixel takes besides its own cel must match its hue: a
     // shadow in a blue sea darkens to the next darker blue, never to the
     // next darker ink by lightness alone (which was brown, in the jellyfish)
@@ -355,7 +318,7 @@ function analyse(src, theme) {
         label: same ? label : E.label(maps.map(m => { const f = Float32Array.from(m); boxBlur(f, w, h, 1); return f; }), label),
         below: E.value(below), shade: E.mask(smooth(shade)), tone: E.mask(smooth(tone)),
         up: E.nearest(up, Int8Array), lift: E.value(lift), lit: E.mask(litF), hole: holes ? E.mask(hole) : null,
-        dog: E.value(dog), salient: E.mask(salient),
+        dog: E.value(dog),
         keys, pal, crop, object, srcW, srcH,
         film: { sTo: E.nearest(sTo, Int8Array), upF: E.nearest(upF, Int8Array), L: E.value(L), A: E.value(Ad), B: E.value(Bd) }
     };
@@ -414,131 +377,11 @@ function inkLines(a) {
     return line;
 }
 
-function compose(a, theme) {
-    const ink = a.keys.map(k => hexToRgb(theme[k]));   // printed in the shown theme (or its opposite)
-    const byL = a.keys.map((k, j) => j).sort((i, j) => toLch(ink[i]).L - toLch(ink[j]).L);
-    const darkest = byL[0], lightest = byL[byL.length - 1];
-    const darker = j => byL[Math.max(0, byL.indexOf(j) - 1)];
-    const vivid = a.keys.map((k, j) => j).filter(j => j !== darkest && j !== lightest)
-        .sort((i, j) => toLch(ink[j]).C - toLch(ink[i]).C);
-    const { label, below, shade, tone, up, lift, dog, salient, pal } = a;
-    const n = W * H;
-
-    // Which ink each pixel prints in, built up in the order the cel is
-    // made: colour, shadow, tone, line, composite
-    const out = Uint8Array.from(label);
-
-    // Shadow: one hard step, as whole shapes
-    for (let p = 0; p < n; p++) if (shade[p] && label[p] !== darkest) out[p] = darker(label[p]);
-
-    // Tone: dots where the pixel is a little below its cel but not yet in shadow
-    const G = 6 * S;
-    for (let y = G / 2; y < H; y += G) {
-        for (let x = G / 2 + (Math.round(y / G - 0.5) % 2) * G / 2; x < W; x += G) {
-            const p = Math.floor(y) * W + Math.floor(x);
-            const t = (below[p] - 0.015) / (SHADE - 0.015);
-            if (t > 0 && t < 1 && tone[p] && label[p] !== darkest) {
-                dot(out, x, y, (0.4 + t * 6 * 0.42) * S, darkest);
-            }
-        }
-    }
-
-    // Light tone: a finer halftone screen; the dot's share of its cell
-    // is the lift, capped so the cel underneath still reads as itself
-    const GL = 4 * S;
-    for (let y = GL / 2; y < H; y += GL) {
-        for (let x = GL / 2 + (Math.round(y / GL - 0.5) % 2) * GL / 2; x < W; x += GL) {
-            const p = Math.floor(y) * W + Math.floor(x);
-            if (up[p] < 0 || shade[p]) continue;
-            dot(out, x, y, GL * Math.sqrt(Math.min(0.5, lift[p]) / Math.PI), up[p]);
-        }
-    }
-
-    const line = inkLines(a);
-
-    // Composite, printed over the line: echoes of the one main subject,
-    // trailing towards the side of the frame with more room, far ones first
-    const echoInks = vivid.length ? vivid.concat(lightest) : [lightest];
-    const ECHOES = 3;
-    let sx = 0, sCount = 0, minX = W, maxX = 0;
-    for (let p = 0; p < n; p++) if (salient[p]) { const x = p % W; sx += x; sCount++; if (x < minX) minX = x; if (x > maxX) maxX = x; }
-    const dir = sCount && sx / sCount > W / 2 ? 1 : -1;            // subject on the right → echoes trail left
-    if (maxX - minX > W * 0.45) sCount = 0;                         // a subject this wide has no room to run
-    if (a.object) sCount = 0;                                       // an icon on its plinth does not run
-    const GAP = Math.max(px(14), Math.round((maxX - minX) * 0.12));
-    for (let k = ECHOES; k >= 1 && sCount; k--) {
-        const j = echoInks[(k - 1) % echoInks.length];
-        const dx = k * GAP * dir, dy = -k * px(2);
-        for (let y = 0; y < H; y++) {
-            const sy = y - dy;
-            if (sy < 0 || sy >= H) continue;
-            for (let x = 0; x < W; x++) {
-                const ox = x + dx;
-                if (ox < 0 || ox >= W) continue;
-                const p = y * W + x;
-                if (salient[sy * W + ox] && !salient[p]) { out[p] = j; line[p] = 0; }
-            }
-        }
-    }
-    // Chromatic fringe on the brightest cel's edges
-    if (vivid.length) {
-        const left = vivid[0], right = vivid[1] ?? vivid[0], F = px(3);
-        for (let y = 0; y < H; y++) {
-            for (let x = F; x < W - F; x++) {
-                const p = y * W + x;
-                if (label[p] === lightest) continue;
-                if (label[p + F] === lightest) { out[p] = left; line[p] = 0; }
-                else if (label[p - F] === lightest) { out[p] = right; line[p] = 0; }
-            }
-        }
-    }
-    // Tone glow around the most vivid cel, in its own ink
-    if (vivid.length) {
-        const v = vivid[0], mask = new Float32Array(n);
-        for (let p = 0; p < n; p++) mask[p] = label[p] === v ? 1 : 0;
-        boxBlur(mask, W, H, px(10)); boxBlur(mask, W, H, px(10));
-        const before = Uint8Array.from(out);
-        const D = 8 * S;
-        for (let y = D / 2; y < H; y += D) {
-            for (let x = D / 2 + (Math.round(y / D - 0.5) % 2) * D / 2; x < W; x += D) {
-                const p = Math.floor(y) * W + Math.floor(x);
-                if (label[p] === v) continue;
-                const m = mask[p];
-                if (m < 0.06 || m > 0.9) continue;
-                dot(out, x, y, (0.6 + m * 2.6) * S, v);
-            }
-        }
-        for (let p = 0; p < n; p++) if (out[p] !== before[p]) line[p] = 0;
-    }
-
-    // Separate: the plate covering most at the bottom, K on top
-    const count = new Int32Array(a.keys.length);
-    let lineCount = 0;
-    for (let p = 0; p < n; p++) line[p] ? lineCount++ : count[out[p]]++;
-    const hole = a.hole;
-    const plate = colourAt => {
-        const buf = new Uint8ClampedArray(n * 4);
-        for (let p = 0; p < n; p++) {
-            if (hole && hole[p]) continue;          // a cut-out prints nothing here
-            const c = colourAt(p);
-            if (!c) continue;
-            buf[p * 4] = c.r; buf[p * 4 + 1] = c.g; buf[p * 4 + 2] = c.b; buf[p * 4 + 3] = 255;
-        }
-        return buf.buffer;
-    };
-    const plates = a.keys.map((k, j) => j).sort((i, j) => count[j] - count[i])
-        .map(j => plate(p => (out[p] === j && !line[p] ? ink[j] : null)));
-    plates.push(plate(p => (line[p] ? ink[darkest] : null)));
-    return { plates, lineShare: lineCount / n, srcW: a.srcW, srcH: a.srcH };
-}
-
 // ---- Film separation (EJECT) ----
-// The same cel, separated honestly: an ink appears on its plate only where
-// the photo holds that colour. Shadows and tones keep to the hue family of
-// the pixel they print on; the composite effects (echoes, fringe, glow)
-// move out of the pixels and into the motion (proof.js). The line work is
-// printed in the darkest ink, so it rides on that ink's plate: one plate
-// per ink, no second plate of the same colour.
+// The cel, separated honestly: an ink appears on its plate only where the
+// photo holds that colour. Shadows and tones keep to the hue family of the
+// pixel they print on. The line work is printed in the darkest ink, so it
+// rides on that ink's plate: one plate per ink.
 //
 // Each plate also comes back as a film: a halftone screen whose dots grow
 // with how much of that ink the photo holds there, the plate's own shapes
@@ -693,7 +536,7 @@ self.onmessage = e => {
     if (m.W !== W) { W = m.W; H = m.H; S = W / 960; cache = { key: '', a: null }; }
     const a = analyse(m.src, m.theme);
     if (!a) return;
-    const r = m.algo === 'film' ? composeFilm(a, m.shown) : compose(a, m.shown);
+    const r = composeFilm(a, m.shown);
     r.id = m.id;
     self.postMessage(r, r.films ? r.plates.concat(r.films) : r.plates);
 };

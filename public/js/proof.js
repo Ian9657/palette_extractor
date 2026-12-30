@@ -1,31 +1,20 @@
 // Proof: the deposited photo re-rendered as one cel, using only the palette
-// (DESIGN.md §6.2), and pulled apart as colour separations: one plate per
+// (DESIGN.md §6.2), and pulled apart as colour separations: one film per
 // extracted ink. The line work is printed in the darkest ink, so it rides
 // on that ink's plate (no second plate of the same colour).
 //
 // Seated, the plates are the cel: every pixel on exactly one plate, solid.
-// EJECT lifts them into a spaced stack inside the frame; on the way each
-// plate turns from its solid cel into its film: a halftone screen whose
-// dots grow with how much of that ink the photo really holds, the plate's
-// shapes as a faint flat with a crisp contour (proof-worker.js,
-// composeFilm). Click a plate to pull it out, face on, to fill the frame.
+// EJECT turns the proof as one block, then deals the films off its top one
+// at a time; each turns from its solid cel into its film: a halftone screen
+// whose dots grow with how much of that ink the photo holds, the plate's
+// shapes as a faint flat with a crisp contour (proof-worker.js). A chip
+// under the frame pulls one film out as a poster.
 //
-// Material: each plate is a slab of clear film with thickness, a lit top
-// edge, two registration punches and a contact shadow on a shared floor.
-// Motion: one timeline; the colours leave one by one, top first, each on
-// a spring (inertia, then a firm stop); a drag scrubs the timeline. A
-// moving plate stamps flat silhouettes of its colour at even steps, which
-// fade on their own. Seating closes the inks into register with one hit.
-// Pulled out, a plate becomes a poster: ground, ink grain, its hex large.
-//
-// The previous version stays reachable as ?eject=classic (proof-classic.js).
+// Material: each plate is a slab of clear film with thickness, two
+// registration punches and a hard shadow on a shared floor.
+// Motion: hard, in 40 ms frames, with solid afterimages; only appearing
+// (PHOTO, poster to poster) is soft. See "Motion" below.
 (() => {
-    if (new URLSearchParams(location.search).get('eject') === 'classic') {
-        const s = document.createElement('script');
-        s.src = 'js/proof-classic.js';
-        document.currentScript.after(s);
-        return;
-    }
     const stage0 = document.getElementById('proof-stage');
     const W = Math.round(Math.min(1920, Math.max(960, stage0.clientWidth * (window.devicePixelRatio || 1))) / 16) * 16;
     const H = W / 16 * 9;
@@ -174,7 +163,7 @@
             if (why) why.textContent = 'DEVELOPING';
         }
         const key = Object.values(palette.theme).join('');
-        const msg = { id: ++job, W, H, theme: palette.theme, shown: theme, algo: 'film' }, move = [];
+        const msg = { id: ++job, W, H, theme: palette.theme, shown: theme }, move = [];
         if (sent.img !== img || sent.key !== key) {
             // Working size: the source's own detail, 480 wide at least, the frame at most
             if (!imgIds.has(img)) imgIds.set(img, ++nextImg);
@@ -240,22 +229,17 @@
         if (p === 0 && !play) { fit(); plates.forEach(P => { P.wrap.style.transform = pose(plates.indexOf(P), 0, 0, 0); }); }
         if (focus >= 0) { drawPoster(plates[focus]); showCaption(); }
         syncPortal();
-        $('proof-line').textContent = `${(Math.round(r.lineShare * 1000) / 10).toFixed(1)}%`;
         writeFilmMeta(r.dark);
         wake();
     };
 
     // Under the frame, in plain words: how many films, which colour covers
-    // most and least of the photo, which one carries the outlines. (The
-    // classic line, REV · SEED · COVER · LINE, stays for ?eject=classic.)
+    // most and least of the proof, which one carries the outlines
     // a share of the proof (after cropping, dots and lines), not of the source
     // photo: 0 is 0, a trace under the display step is <0.1%
     const fmtShare = s => s <= 0 ? '0%' : s < 0.0005 ? '<0.1%' : `${(Math.round(s * 1000) / 10).toFixed(1)}%`;
     const used = P => P.share > 0;
-    const oldMeta = stage.closest('.proof-screen').querySelector('.proof-meta');
-    const filmMeta = document.createElement('div');
-    filmMeta.className = 'proof-meta proof-film-meta mono-text';
-    if (oldMeta) { oldMeta.hidden = true; oldMeta.after(filmMeta); }
+    const filmMeta = stage.closest('.proof-screen').querySelector('.proof-meta');
     function writeFilmMeta(dark) {
         const ink = P => `<i class="proof-meta-ink" style="--ink:${P.ink}"></i>${P.ink}`;
         const by = plates.filter(used).sort((a, b) => b.share - a.share);
@@ -383,7 +367,7 @@
         why.className = 'proof-why'; why.textContent = palette.isDefault ? 'AWAITING DEPOSIT' : 'SOURCE NOT KEPT';
         $('proof-empty-tag').replaceChildren(big, why);
         clean = [copyOf(f.canvas)];
-        $('proof-line').textContent = '—';
+        filmMeta.innerHTML = '';
         plates.forEach((P, i) => { P.text = i === plates.length - 1 ? 'K' : `P${i + 1}`; });
     }
 
@@ -479,7 +463,6 @@
     // The proof follows the theme main.js shows in it (extracted, or its derived opposite)
     on('proof-theme', () => {
         if (!palette) return;
-        $('mockup-badge').textContent = palette.coverage == null ? '—' : `${palette.coverage}%`;
         // main.js labels the button with the mode shown (◐ DARK / LIGHT), which
         // reads like a page theme switch; here it names its action, like EJECT ⇄ REASSEMBLE
         const inv = $('btn-invert');

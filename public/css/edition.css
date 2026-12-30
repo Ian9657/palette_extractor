@@ -1238,7 +1238,7 @@ h1, h2, h3, .title,
 .fig-error { color: var(--danger); font-weight: 600; }
 .btn-export.failed { background: transparent; color: var(--danger); border-color: var(--danger); }
 
-/* ---- 04 Proof, film EJECT (proof.js; ?eject=classic keeps the rules above) ----
+/* ---- 04 Proof, film EJECT (proof.js) ----
    Each plate is a slab of clear film: a face, four thin sides lit from the
    top-left, a contact shadow on the shared floor. The script sets per layer
    --ink, --e (0 seated … 1 in the stack), --film (solid cel → film), --pf
@@ -1485,7 +1485,7 @@ h1, h2, h3, .title,
    zooms, Chrome would otherwise re-raster every frame at the new scale and
    show tiles blank until it catches up (plates flash, or show in part). */
 .film .proof-face, .film .proof-face > canvas, .film .proof-ground, .film .proof-side { will-change: transform; }
-/* the translucent scan band belongs to the classic stack; the film moves carry it */
+/* no translucent scan band: the film moves carry the travel */
 .film .proof-sweep { display: none; }
 /* an ink with nothing on its plate: shown, struck through, not pullable */
 .proof-chip.unused {

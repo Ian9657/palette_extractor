@@ -64,10 +64,11 @@ function plateStats(reply, W) {
     return { hits, colours, n };
 }
 
-test('one plate per ink plus K, each the size of the frame', () => {
+test('one plate and one film per ink, each the size of the frame', () => {
     const r = worker().send(message(source(scene)));
-    assert.equal(r.plates.length, Object.keys(THEME).length + 1);
-    for (const buf of r.plates) assert.equal(buf.byteLength, 960 * 540 * 4);
+    assert.equal(r.plates.length, Object.keys(THEME).length);
+    assert.equal(r.films.length, r.plates.length);
+    for (const buf of r.plates.concat(r.films)) assert.equal(buf.byteLength, 960 * 540 * 4);
     assert.equal(r.id, 1);
 });
 
@@ -80,7 +81,7 @@ test('every pixel is printed by exactly one plate', () => {
     assert.equal(many, 0, `${many} pixels on more than one plate`);
 });
 
-test('plates print only the palette inks, each plate one ink, K in the darkest', () => {
+test('plates print only the palette inks, each plate one ink, the line work in the darkest', () => {
     const r = worker().send(message(source(scene)));
     const { colours } = plateStats(r, 960);
     const inks = new Set(Object.values(THEME));
@@ -88,13 +89,13 @@ test('plates print only the palette inks, each plate one ink, K in the darkest',
         assert.ok(seen.size <= 1, `a plate holds ${[...seen].join(', ')}`);
         for (const c of seen) assert.ok(inks.has(c), `${c} is not a palette ink`);
     }
-    assert.deepEqual([...colours[colours.length - 1].seen], ['#1A1A1A']);
+    assert.equal(r.inks[r.dark], '#1A1A1A');
     assert.ok(r.lineShare > 0 && r.lineShare < 0.5, `line share ${r.lineShare}`);
 });
 
-test('ink plates are stacked by area, the largest at the bottom', () => {
+test('plates are stacked by area, the largest at the back', () => {
     const r = worker().send(message(source(scene)));
-    const counts = plateStats(r, 960).colours.slice(0, -1).map(c => c.count);
+    const counts = plateStats(r, 960).colours.map(c => c.count);
     for (let i = 1; i < counts.length; i++) assert.ok(counts[i] <= counts[i - 1], `plate ${i} (${counts[i]}) above a smaller one (${counts[i - 1]})`);
 });
 
@@ -132,7 +133,7 @@ for (const [name, paint] of [
 ]) {
     test(`edge case: ${name} still gives a full set of plates`, () => {
         const r = worker().send(message(source(paint)));
-        assert.equal(r.plates.length, 6);
+        assert.equal(r.plates.length, 5);
         const { hits, n } = plateStats(r, 960);
         let wrong = 0;
         for (let p = 0; p < n; p++) if (hits[p] !== 1) wrong++;
@@ -150,7 +151,7 @@ test('a larger frame (1920 wide) keeps the same plate count and coverage per ink
     for (const ink of Object.keys(a)) if (ink !== 'undefined') assert.ok(Math.abs(a[ink] - (b[ink] ?? 0)) < 0.06, `${ink}: ${a[ink].toFixed(3)} vs ${(b[ink] ?? 0).toFixed(3)}`);
 });
 
-// ---- Film separation (EJECT): algo 'film' ----
+// ---- Film separation: what the old cut got wrong ----
 const JELLY = { bg: '#0B2C65', secondary: '#9C451A', primary: '#3875DA', accent: '#ED6304', text: '#F4A30A' };
 // a blue sea that darkens in bands (shadows of the blue), an orange body on the right
 const sea = (u, v) => {
@@ -171,7 +172,7 @@ const countInk = (r, hex, x0, x1) => {
 };
 
 test('film: one plate per ink (the line work rides on the darkest), every pixel on exactly one', () => {
-    const r = worker().send({ ...message(source(scene)), algo: 'film' });
+    const r = worker().send(message(source(scene)));
     assert.equal(r.plates.length, Object.keys(THEME).length);
     assert.equal(r.films.length, r.plates.length);
     for (const buf of r.films) assert.equal(buf.byteLength, 960 * 540 * 4);
@@ -188,21 +189,19 @@ test('film: one plate per ink (the line work rides on the darkest), every pixel 
 test('film: a blue sea\'s shadows stay blue — no ink from an unrelated hue (the old brown sea)', () => {
     const w = worker();
     const src = source(sea);
-    const classic = w.send(message(src, { theme: JELLY }));
-    const film = w.send({ ...message(null, { theme: JELLY, id: 2 }), algo: 'film' });
-    // left two thirds: water only
-    const oldBrown = countInk(classic, '#9C451A', 0, 600), newBrown = countInk(film, '#9C451A', 0, 600);
-    assert.ok(oldBrown > 1000, `the classic cut is expected to shade the sea in brown (${oldBrown})`);
-    assert.equal(newBrown, 0, `${newBrown} brown pixels in the sea`);
+    const film = w.send(message(src, { theme: JELLY }));
+    // left two thirds: water only (the old cut shaded it brown, the next darker ink by lightness)
+    const brown = countInk(film, '#9C451A', 0, 600);
+    assert.equal(brown, 0, `${brown} brown pixels in the sea`);
     assert.equal(countInk(film, '#F4A30A', 0, 600) + countInk(film, '#ED6304', 0, 600), 0, 'orange or yellow in the sea');
 });
 
 test('film: INVERT re-inks the same plates — every film and solid keeps its shape, order and screen', () => {
     const w = worker();
-    const r1 = w.send({ ...message(source(scene)), algo: 'film' });
+    const r1 = w.send(message(source(scene)));
     // the opposite mode: the neutrals trade lightness, the rest keep theirs
     const shown = { ...THEME, bg: THEME.text, text: THEME.bg };
-    const r2 = w.send({ ...message(null, { shown, id: 2 }), algo: 'film' });
+    const r2 = w.send({ ...message(null, { shown, id: 2 }) });
     assert.equal(r2.plates.length, r1.plates.length);
     assert.equal(r2.dark, r1.dark, 'the line work moved to another plate');
     const alphaOf = buf => { const a = new Uint8Array(buf); return a.filter((_, i) => i % 4 === 3); };
@@ -222,7 +221,7 @@ test('film: INVERT re-inks the same plates — every film and solid keeps its sh
 test('film: an ink\'s dots stay on and round its own shapes — none spread over regions printed in another', () => {
     const w = worker();
     for (const [name, src, theme] of [['scene', source(scene), THEME], ['sea', source(sea), JELLY]]) {
-        const r = w.send({ ...message(src, { theme }), algo: 'film' });
+        const r = w.send({ ...message(src, { theme }) });
         const W = 960, H = 540, R = 12;
         r.films.forEach((buf, i) => {
             const f = new Uint8Array(buf), s = new Uint8Array(r.plates[i]);

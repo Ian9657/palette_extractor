@@ -97,7 +97,7 @@ F(S) = coverage(S) + λ · Σ distinct(j) · vivid(j) / max vivid      λ = 0.1
 | 线条 | 墨色不同的色块边界，加上只保留成笔画的 DoG 边缘 | ΔE > 0.08，DoG < −0.012，笔画 ≥ 30 px |
 | 胶片 | 每色一张：按每个像素含这个墨色的程度（OKLab）印半调网点，各用一个网角，只印在自己的色块上及其外一个网距内；加一层淡底色和 1.25 px 轮廓 | 网距 5 px，网角 15/75/0/45/30/60/90/105° |
 
-胶片按面积叠放，面积最大的在最后面。EJECT（或拖动）先把整张打样转成一块，再从顶上一张张发出；REASSEMBLE 倒着放回。动作按 40 ms 一帧跳动，留下墨色的实心剪影（最多 4 个）。框下的色块可以把一张胶片抽出成海报，显示它占打样的比例；PHOTO 在网点后面显出原图。INVERT ⇄ REVERT 只给同一套胶片换墨色（按提取色分版，按显示色上墨）。`?eject=classic` 保留旧版（`js/proof-classic.js`）。
+胶片按面积叠放，面积最大的在最后面。EJECT（或拖动）先把整张打样转成一块，再从顶上一张张发出；REASSEMBLE 倒着放回。动作按 40 ms 一帧跳动，留下墨色的实心剪影（最多 4 个）。框下的色块可以把一张胶片抽出成海报，显示它占打样的比例；PHOTO 在网点后面显出原图。INVERT ⇄ REVERT 只给同一套胶片换墨色（按提取色分版，按显示色上墨）。
 
 ## 同一文件，同一记录
 
@@ -127,7 +127,7 @@ k-means 会把这些微小差异放大成不同的调色板，而修改聚类解
 
 ## 存储
 
-不上传任何东西，而且 `public/_headers` 让这成为浏览器强制的规则：`connect-src 'self' blob:` 拒绝向其他主机发送请求，页面也不加载任何第三方内容。`localStorage` 键：`paletteHistory`（最近 8 条）、`starredPalettes`、`palette.thumbs`（480 px 原图缩略图，可在页面上清除）、`contrastModel`、`accessionCount`、`proofRevCount`。
+不上传任何东西，而且 `public/_headers` 让这成为浏览器强制的规则：`connect-src 'self' blob:` 拒绝向其他主机发送请求，页面也不加载任何第三方内容。`localStorage` 键：`paletteHistory`（最近 8 条）、`starredPalettes`、`palette.thumbs`（480 px 原图缩略图，可在页面上清除）、`contrastModel`、`accessionCount`。
 
 ## 测试与工具
 

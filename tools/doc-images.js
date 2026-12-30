@@ -42,7 +42,7 @@ async function ejectAnimation(browser, url) {
     const box = await page.evaluate(() => {
         const sec = document.getElementById('proof-screen').closest('section').getBoundingClientRect();
         const sheet = document.querySelector('.sheet').getBoundingClientRect();
-        const meta = (document.querySelector('.proof-film-meta') || document.getElementById('proof-rev').parentElement).getBoundingClientRect();
+        const meta = document.querySelector('.proof-film-meta').getBoundingClientRect();
         return { x: sec.x, y: Math.max(0, sec.y), right: sheet.right - 24, bottom: Math.min(innerHeight, meta.bottom + 28) };
     });
     const cdp = await page.context().newCDPSession(page);

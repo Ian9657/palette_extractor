@@ -97,7 +97,7 @@ The proof re-renders the photo using only the palette's inks, as cel animation, 
 | lines | cel boundaries where inks differ, plus DoG edges kept only as strokes | ΔE > 0.08, DoG < −0.012, stroke ≥ 30 px |
 | films | per ink: halftone of how much of that ink each pixel holds (OKLab), own screen angle, only on and within one screen pitch of its own shapes; faint flat and 1.25 px contour | pitch 5 px, angles 15/75/0/45/30/60/90/105° |
 
-Films stack by area, the largest at the back. EJECT (or drag) turns the proof as one block, then deals the films off its top one at a time; REASSEMBLE runs it back. Motion steps in 40 ms frames and leaves solid silhouettes of the ink (max 4). A chip under the frame pulls one film out as a poster, with its share of the proof; PHOTO shows the photo behind its dots. INVERT ⇄ REVERT re-inks the same films (cut from the extracted palette, inked in the shown one). `?eject=classic` keeps the previous stack (`js/proof-classic.js`).
+Films stack by area, the largest at the back. EJECT (or drag) turns the proof as one block, then deals the films off its top one at a time; REASSEMBLE runs it back. Motion steps in 40 ms frames and leaves solid silhouettes of the ink (max 4). A chip under the frame pulls one film out as a poster, with its share of the proof; PHOTO shows the photo behind its dots. INVERT ⇄ REVERT re-inks the same films (cut from the extracted palette, inked in the shown one).
 
 ## Same file, same record
 
@@ -127,7 +127,7 @@ Same pixels + same `k` + same seed → the same palette. REROLL increments the s
 
 ## Storage
 
-Nothing is uploaded, and `public/_headers` makes that a browser rule rather than a promise: `connect-src 'self' blob:` refuses requests to any other host, and the page loads nothing from third parties. `localStorage` keys: `paletteHistory` (last 8), `starredPalettes`, `palette.thumbs` (480 px source thumbnails, clearable from the page), `contrastModel`, `accessionCount`, `proofRevCount`.
+Nothing is uploaded, and `public/_headers` makes that a browser rule rather than a promise: `connect-src 'self' blob:` refuses requests to any other host, and the page loads nothing from third parties. `localStorage` keys: `paletteHistory` (last 8), `starredPalettes`, `palette.thumbs` (480 px source thumbnails, clearable from the page), `contrastModel`, `accessionCount`.
 
 ## Tests and tools
 

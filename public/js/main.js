@@ -40,7 +40,6 @@ const store = {
 const loadJSON = (k, fb) => { try { return JSON.parse(store.get(k)) ?? fb; } catch { return fb; } };
 let history = loadJSON('paletteHistory', []);
 let starred = loadJSON('starredPalettes', []);
-let revCount = parseInt(store.get('proofRevCount') || '0') || 0;
 
 // The one piece of app state: { theme, coverage, adjusted, lowChroma, seed }.
 // History, favourites and edits all pass this object around.
@@ -536,7 +535,6 @@ if (btnCopyCss) btnCopyCss.addEventListener('click', copyCSS);
 let swapFrom = null;        // role key picked as the first half of a swap
 let proofInverted = false;  // PRINT PROOF previews the derived opposite-mode theme
 let contrastModel = store.get('contrastModel') === 'apca' ? 'apca' : 'wcag';
-let coverageTimers = [];    // count-up animation of the previous palette, cancelled on change
 
 function setPalette(next, saveToHistory = false) {
     emit('palette-before', next);
@@ -546,20 +544,11 @@ function setPalette(next, saveToHistory = false) {
 
     updateStarButtonUI();
 
-    // 1. Update Global CSS Variables (Accents only)
+    // Page accents follow the palette
     root.style.setProperty('--secondary-color', theme.secondary || theme.bg);
     root.style.setProperty('--primary-color', theme.primary);
     root.style.setProperty('--on-primary-color', inkOn(theme.primary));
     root.style.setProperty('--accent-color', theme.accent || theme.primary);
-
-    // 2. Proof metadata
-    if (saveToHistory) {
-        revCount++;
-        store.set('proofRevCount', revCount);
-    }
-    const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-    setText('proof-rev', String(revCount).padStart(3, '0'));
-    setText('proof-seed', palette.seed ?? '—');
 
     applyMockupTheme();
     renderSwatches();
@@ -570,38 +559,7 @@ function setPalette(next, saveToHistory = false) {
         addToHistory(palette);
     }
     updateHash();
-    countCoverage();
     emit('palette', next, saveToHistory);
-}
-
-function countCoverage() {
-    const badge = document.getElementById('mockup-badge');
-    const progress = document.getElementById('mockup-progress');
-    coverageTimers.forEach(clearTimeout);  // clearTimeout also clears intervals
-    coverageTimers = [];
-    if (badge && progress) {
-        progress.style.width = '0%';
-        badge.textContent = '0%';
-
-        // No coverage known (default, shared link, BASE swapped by hand): say so, don't invent one
-        if (palette.coverage == null) {
-            badge.textContent = '—';
-            return;
-        }
-        const targetProgress = palette.coverage;
-
-        coverageTimers.push(setTimeout(() => {
-            progress.style.width = `${targetProgress}%`;
-            let currentBadge = 0;
-            const intervalTime = Math.max(10, 500 / Math.max(1, targetProgress));
-            const badgeInterval = setInterval(() => {
-                currentBadge = Math.min(targetProgress, currentBadge + 1);
-                badge.textContent = `${currentBadge}%`;
-                if (currentBadge >= targetProgress) clearInterval(badgeInterval);
-            }, intervalTime);
-            coverageTimers.push(badgeInterval);
-        }, 100));
-    }
 }
 
 // PRINT PROOF: extracted theme, or its derived opposite mode
