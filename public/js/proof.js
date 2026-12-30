@@ -1,39 +1,31 @@
-// Proof: the deposited photo re-rendered as one cel of anime, using only the
-// palette (DESIGN.md §6.2), then pulled apart as colour separations — one
-// plate per extracted ink, plus a K plate for the line work, the way the
-// cel would go to press. EJECT shows the plates:
+// Proof: the deposited photo re-rendered as one cel, using only the palette
+// (DESIGN.md §6.2), and pulled apart as colour separations: one plate per
+// extracted ink. The line work is printed in the darkest ink, so it rides
+// on that ink's plate (no second plate of the same colour).
 //
-//   ink plates  everything printed in that ink: its flat cels, the shadows
-//               it gives the next lighter cel, the screen tone, the glow and
-//               the Sandevistan echoes or fringes that use it
-//   K plate     ink lines on cel boundaries (heavier on silhouettes) and on
-//               strong edges inside cels that form a stroke
+// Seated, the plates are the cel: every pixel on exactly one plate, solid.
+// EJECT lifts them into a spaced stack inside the frame; on the way each
+// plate turns from its solid cel into its film: a halftone screen whose
+// dots grow with how much of that ink the photo really holds, the plate's
+// shapes as a faint flat with a crisp contour (proof-worker.js,
+// composeFilm). Click a plate to pull it out, face on, to fill the frame.
 //
-// Every pixel is on exactly one plate, so seated they are the cel. Stacked
-// by area: the plate covering most at the bottom, the sparsest near the top,
-// K last — so looking down the stack every plate shows. Tags are short
-// (P1… K) so eight inks still read.
+// Material: each plate is a slab of clear film with thickness, a lit top
+// edge, two registration punches and a contact shadow on a shared floor.
+// Motion: one timeline; the colours leave one by one, top first, each on
+// a spring (inertia, then a firm stop); a drag scrubs the timeline. A
+// moving plate stamps flat silhouettes of its colour at even steps, which
+// fade on their own. Seating closes the inks into register with one hit.
+// Pulled out, a plate becomes a poster: ground, ink grain, its hex large.
 //
-// The cel itself: the 16:9 cut follows the photo's saliency; patches under
-// MIN_CEL merge into the cel around them; one hard shadow step in the next
-// darker ink; screen-tone dots where a gradient would have been; chromatic
-// fringes on the brightest cel, tone glow around the most vivid one, and
-// afterimages trailing the main subject into the open side.
-//
-// Resolution follows the screen: the cut is drawn at the frame's device
-// pixels (960 to 1920 wide), and every size below is set at 960 and scaled
-// by S, so a cel looks the same at any resolution, only sharper.
-// The analysis runs at the source's own detail (480 wide at least): a small
-// image is not blown up and read as if its soft edges were detail. Its cels
-// are cleaned there, then enlarged as shapes (each ink's coverage sampled
-// smoothly, the strongest wins), so edges come out clean curves.
-//
-// The pixel work runs in proof-worker.js, so the page never freezes while a
-// cut develops; this file frames the photo, lays the plates and runs the stack.
-//
-// Static: nothing animates. Taking it apart (EJECT ⇄ INSTALL, drag, or the
-// keys on the focused frame) moves in steps.
+// The previous version stays reachable as ?eject=classic (proof-classic.js).
 (() => {
+    if (new URLSearchParams(location.search).get('eject') === 'classic') {
+        const s = document.createElement('script');
+        s.src = 'js/proof-classic.js';
+        document.currentScript.after(s);
+        return;
+    }
     const stage0 = document.getElementById('proof-stage');
     const W = Math.round(Math.min(1920, Math.max(960, stage0.clientWidth * (window.devicePixelRatio || 1))) / 16) * 16;
     const H = W / 16 * 9;
@@ -42,24 +34,59 @@
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const $ = id => document.getElementById(id);
     const stage = $('proof-stage'), rig = $('proof-rig');
+    stage.classList.add('film');
 
-    // One layer per plate; the count follows the palette (K inks + the K plate)
+    // One slab per plate: a face (the solid cel, its film, its poster), four
+    // thin sides that give it thickness, a contact shadow on the shared floor,
+    // and a pool of afterimages that are stamped as it moves.
+    const GW = 480, GH = 270, STAMPS = 4;
     const plates = [];
     function setPlateCount(n) {
         while (plates.length < n) {
             const wrap = document.createElement('div');
             wrap.className = 'proof-layer';
-            const c = document.createElement('canvas');
-            c.width = W; c.height = H;
+            const face = document.createElement('div');
+            face.className = 'proof-face';
+            const mk = cls => { const c = document.createElement('canvas'); c.width = W; c.height = H; c.className = cls; return c; };
+            const solid = mk('proof-solid'), film = mk('proof-film'), poster = mk('proof-poster');
             const tag = document.createElement('span');
             tag.className = 'proof-tag';
-            wrap.append(c, tag);
-            rig.appendChild(wrap);
-            plates.push({ ctx: c.getContext('2d'), tag, text: '' });
+            tag.setAttribute('aria-hidden', 'true');
+            const ground = document.createElement('div');
+            ground.className = 'proof-ground';
+            face.append(ground, solid, film, poster, tag);
+            const sides = ['top', 'bottom', 'left', 'right'].map(s => {
+                const d = document.createElement('i');
+                d.className = 'proof-side proof-side-' + s;
+                return d;
+            });
+            wrap.append(...sides, face);
+            const shadow = document.createElement('div');
+            shadow.className = 'proof-shadow';
+            shadow.setAttribute('aria-hidden', 'true');
+            const stamps = [];
+            for (let g = 0; g < STAMPS; g++) {
+                const el = document.createElement('div');
+                el.className = 'proof-ghost';
+                el.setAttribute('aria-hidden', 'true');
+                stamps.push(el);
+            }
+            plates.push({ wrap, face, shadow, stamps, live: [], last: null, kick: 0, kx: 0, shown: -1,
+                ctx: solid.getContext('2d'), fctx: film.getContext('2d'), pctx: poster.getContext('2d'), posterFor: -1,
+                tag, text: '', e: 0, v: 0, f: 0, fv: 0, h: 0, hv: 0, goal: 0, fgoal: 0, hgoal: 0,
+                jx: 0, jy: 0, ink: null, share: 0, paper: false, ghostURL: null });
         }
-        while (plates.length > n) rig.lastChild.remove(), plates.pop();
-        plates.forEach((P, i) => P.tag.parentNode.style.setProperty('--i', i - (n - 1) / 2));
-        sizeDepth();
+        while (plates.length > n) {
+            const P = plates.pop();
+            if (P.ghostURL) URL.revokeObjectURL(P.ghostURL);
+        }
+        // paint order: every floor shadow, then each plate's afterimages and the plate, back to front
+        rig.replaceChildren(...plates.map(P => P.shadow), ...plates.flatMap(P => [...P.stamps, P.wrap]));
+        // the pulled-out plate is gone: leave the poster properly (caption,
+        // PHOTO, chips, aria), not just forget the index
+        if (focus >= n) unfocus(true);
+        fitted.key = '';
+        wake();
     }
 
     // Framing (here: only the page can read the image): slide a 16:9 window over the photo to hold the most saliency,
@@ -128,13 +155,13 @@
     let job = 0, sent = { img: null, key: '' }, imgIds = new WeakMap(), nextImg = 0;
     function render(theme) {
         const img = currentImgEl || keptThumb();
-        clearInspection();
+        portal.hidden = true;
         if (!img) {
             stage.classList.add('empty');
             job++;                                    // a cut still developing is dropped
             setPlateCount(Object.keys(palette.theme).length + 1);
-            plates.forEach(P => P.ctx.clearRect(0, 0, W, H));
-            if (explode > 0) setExplode(0);
+            plates.forEach(P => { P.ctx.clearRect(0, 0, W, H); P.fctx.clearRect(0, 0, W, H); });
+            if (target > 0) runTo(0, 0);
             ejectBtn.disabled = true;
             stage.setAttribute('aria-disabled', 'true');
             stage.setAttribute('aria-label', 'Proof: no image yet');
@@ -147,7 +174,7 @@
             if (why) why.textContent = 'DEVELOPING';
         }
         const key = Object.values(palette.theme).join('');
-        const msg = { id: ++job, W, H, theme: palette.theme, shown: theme }, move = [];
+        const msg = { id: ++job, W, H, theme: palette.theme, shown: theme, algo: 'film' }, move = [];
         if (sent.img !== img || sent.key !== key) {
             // Working size: the source's own detail, 480 wide at least, the frame at most
             if (!imgIds.has(img)) imgIds.set(img, ++nextImg);
@@ -178,14 +205,13 @@
             const data = x.getImageData(0, 0, w, h).data;
             msg.src = { imgId: imgIds.get(img), data, w, h, soft, crop, object, srcW: sw, srcH: sh };
             move.push(data.buffer);
-            sent = { img, key, reference: c };
+            sent = { img, key, reference: c, cropTop: crop.y * 1280 / sw };
         }
         worker.postMessage(msg, move);
     }
     worker.onmessage = e => {
         const r = e.data;
         if (r.id !== job) return;                     // a newer cut is on its way
-        clearInspection();
         reference = sent.reference;
         stage.classList.remove('empty');
         ejectBtn.disabled = false;
@@ -193,20 +219,129 @@
         stage.setAttribute('aria-label', `Proof: the photo redrawn in the ${Object.keys(palette.theme).length} extracted inks`);
         setPlateCount(r.plates.length);
         r.plates.forEach((buf, i) => {
-            const pixels = new Uint8ClampedArray(buf);
-            plates[i].ctx.putImageData(new ImageData(pixels, W, H), 0, 0);
-            // Plate order follows area, not palette order. Read its actual ink.
-            let a = 3;
-            while (a < pixels.length && !pixels[a]) a += 4;
-            plates[i].ink = a < pixels.length
-                ? rgbToHex({ r: pixels[a - 3], g: pixels[a - 2], b: pixels[a - 1] }) : null;
-            plates[i].tag.style.setProperty('--ink', plates[i].ink || 'transparent');
-            plates[i].text = i === r.plates.length - 1 ? 'K' : `P${i + 1}`;
+            const P = plates[i];
+            P.ctx.putImageData(new ImageData(new Uint8ClampedArray(buf), W, H), 0, 0);
+            P.fctx.putImageData(new ImageData(new Uint8ClampedArray(r.films[i]), W, H), 0, 0);
+            P.ink = r.inks[i].toUpperCase();
+            P.share = r.shares[i];
+            P.text = `P${i + 1}`;
+            // an ink too dark to read on the sheet is proofed on paper
+            P.paper = contrastRatio(hexToRgb(P.ink), hexToRgb('#111927')) < 1.9;
+            P.wrap.classList.toggle('paper', P.paper);
+            P.wrap.style.setProperty('--ink', P.ink);
+            P.tag.style.setProperty('--ink', P.ink);
         });
+        plates.forEach(makeGhost);
+        buildChips();
         clean = plates.map(P => copyOf(P.ctx.canvas));
-        if (explode > 0) plates.forEach(P => { P.tag.textContent = P.text; });
+        readyJob = job;
+        // measure the stack's fit now, not on the first frame of EJECT
+        // (only while seated: the measuring moves the plates)
+        if (p === 0 && !play) { fit(); plates.forEach(P => { P.wrap.style.transform = pose(plates.indexOf(P), 0, 0, 0); }); }
+        if (focus >= 0) { drawPoster(plates[focus]); showCaption(); }
+        syncPortal();
         $('proof-line').textContent = `${(Math.round(r.lineShare * 1000) / 10).toFixed(1)}%`;
+        writeFilmMeta(r.dark);
+        wake();
     };
+
+    // Under the frame, in plain words: how many films, which colour covers
+    // most and least of the photo, which one carries the outlines. (The
+    // classic line, REV · SEED · COVER · LINE, stays for ?eject=classic.)
+    // a share of the proof (after cropping, dots and lines), not of the source
+    // photo: 0 is 0, a trace under the display step is <0.1%
+    const fmtShare = s => s <= 0 ? '0%' : s < 0.0005 ? '<0.1%' : `${(Math.round(s * 1000) / 10).toFixed(1)}%`;
+    const used = P => P.share > 0;
+    const oldMeta = stage.closest('.proof-screen').querySelector('.proof-meta');
+    const filmMeta = document.createElement('div');
+    filmMeta.className = 'proof-meta proof-film-meta mono-text';
+    if (oldMeta) { oldMeta.hidden = true; oldMeta.after(filmMeta); }
+    function writeFilmMeta(dark) {
+        const ink = P => `<i class="proof-meta-ink" style="--ink:${P.ink}"></i>${P.ink}`;
+        const by = plates.filter(used).sort((a, b) => b.share - a.share);
+        const unused = plates.length - by.length;
+        const part = (label, value) => `<span class="proof-label">${label}</span> <span class="proof-value">${value}</span>`;
+        const parts = [part(`${plates.length} FILMS`, 'ONE PER COLOUR')];
+        if (by.length) {
+            parts.push(part('MOST OF THE PROOF', `${ink(by[0])} ${fmtShare(by[0].share)}`));
+            if (by.length > 1) parts.push(part('LEAST', `${ink(by[by.length - 1])} ${fmtShare(by[by.length - 1].share)}`));
+        }
+        if (unused) parts.push(part('UNUSED', String(unused)));
+        const lines = plates[dark];
+        if (lines && used(lines)) parts.push(part('OUTLINES', ink(lines)));
+        filmMeta.innerHTML = parts.join(' <span class="proof-sep">·</span> ');
+    }
+
+    // An afterimage is the plate's colour as a flat silhouette with a crisp
+    // outline, in its own ink: a clean shape that can pile up without mud.
+    // Drawn once per cut at low resolution; every stamp shares the bitmap.
+    const gcan = document.createElement('canvas');
+    gcan.width = GW; gcan.height = GH;
+    const gctx = gcan.getContext('2d', { willReadFrequently: true });
+    function makeGhost(P) {
+        gctx.clearRect(0, 0, GW, GH);
+        gctx.drawImage(P.ctx.canvas, 0, 0, GW, GH);
+        const img = gctx.getImageData(0, 0, GW, GH), d = img.data;
+        const m = new Uint8Array(GW * GH);
+        for (let p = 0; p < m.length; p++) m[p] = d[p * 4 + 3] > 90 ? 1 : 0;
+        const { r, g, b } = hexToRgb(P.ink || '#F5F0E8');
+        for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+            const p = y * GW + x, o = p * 4;
+            let a = 0;
+            if (m[p]) {
+                const edge = x === 0 || y === 0 || x === GW - 1 || y === GH - 1 ||
+                    !m[p - 1] || !m[p + 1] || !m[p - GW] || !m[p + GW];
+                a = 255;
+            }
+            d[o] = r; d[o + 1] = g; d[o + 2] = b; d[o + 3] = a;
+        }
+        gctx.putImageData(img, 0, 0);
+        const mine = P;
+        gcan.toBlob(blob => {
+            if (!blob || !plates.includes(mine)) return;
+            if (mine.ghostURL) URL.revokeObjectURL(mine.ghostURL);
+            mine.ghostURL = URL.createObjectURL(blob);
+            mine.stamps.forEach(el => { el.style.backgroundImage = `url("${mine.ghostURL}")`; });
+        });
+    }
+
+    // A pulled-out plate is shown as a poster: the film on its own ground
+    // (paper for a dark ink, the desk for a light one), with ink texture —
+    // a fine grain of voids, as a screen print drops ink where the mesh
+    // skips — over dots, flats and contour. Drawn when first pulled out.
+    let grain = null;
+    function grainOf() {
+        if (grain) return grain;
+        const w = W >> 1, h = H >> 1;
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const x = c.getContext('2d'), img = x.createImageData(w, h), d = img.data;
+        let seed = 7;
+        const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+        for (let p = 0; p < w * h; p++) {
+            const v = rnd();
+            d[p * 4 + 3] = v < 0.09 ? 255 : v < 0.16 ? 110 : 0;
+        }
+        x.putImageData(img, 0, 0);
+        grain = c;
+        return c;
+    }
+    function drawPoster(P) {
+        if (P.posterFor === readyJob) return;
+        P.posterFor = readyJob;
+        const c = P.pctx;
+        c.globalCompositeOperation = 'source-over';
+        c.clearRect(0, 0, W, H);
+        c.drawImage(P.fctx.canvas, 0, 0);
+        c.globalCompositeOperation = 'destination-out';
+        c.globalAlpha = 0.35;
+        c.imageSmoothingEnabled = false;
+        c.drawImage(grainOf(), 0, 0, W, H);
+        c.imageSmoothingEnabled = true;
+        c.globalAlpha = 1;
+        c.globalCompositeOperation = 'source-over';
+        // its ground is a layer of its own (.proof-ground), so PHOTO can thin it
+    }
 
     // No image (default palette, or retrieved without a thumbnail): a test
     // card, like a set with no signal — SMPTE colour bars laid out in the
@@ -252,44 +387,9 @@
         plates.forEach((P, i) => { P.text = i === plates.length - 1 ? 'K' : `P${i + 1}`; });
     }
 
-    // Keep the original hit planes fixed. A face-on copy avoids perspective
-    // compression and keeps the underlying photo aligned with the selected ink.
-    let reference, inspected = null;
-    const detail = document.createElement('canvas');
-    detail.className = 'proof-detail';
-    detail.setAttribute('aria-hidden', 'true');
-    stage.appendChild(detail);
+    let reference = null;
 
-    function clearInspection() {
-        if (!inspected) return;
-        inspected.classList.remove('selected');
-        inspected = null;
-        stage.classList.remove('inspecting');
-    }
-    function inspect(layer) {
-        if (layer === inspected) return;
-        clearInspection();
-        if (!layer || !reference || !explode || stage.classList.contains('empty')) return;
-        const i = plates.findIndex(P => P.tag.parentNode === layer);
-        if (i < 0 || !clean[i]) return;
-        const ink = plates[i].ink;
-        if (detail.width !== W || detail.height !== H) {
-            detail.width = W;
-            detail.height = H;
-        }
-        const ctx = detail.getContext('2d');
-        ctx.fillStyle = ink && inkOn(ink) === '#FFFFFF' ? '#F5F0E8' : '#10131B';
-        ctx.fillRect(0, 0, W, H);
-        ctx.globalAlpha = 0.23;
-        ctx.drawImage(reference, 0, 0, W, H);
-        ctx.globalAlpha = 1;
-        ctx.drawImage(clean[i], 0, 0);
-        inspected = layer;
-        layer.classList.add('selected');
-        stage.classList.add('inspecting');
-    }
-
-    // A directional registration sweep accompanies the existing short tear.
+    // A directional registration sweep accompanies the short tear.
     const sweep = document.createElement('div');
     sweep.className = 'proof-sweep';
     stage.appendChild(sweep);
@@ -304,7 +404,7 @@
         ], { duration: 510, direction: opening ? 'normal' : 'reverse', easing: 'steps(24)' });
     }
 
-    // A few horizontal bands shift together for three frames.
+    // A few horizontal bands of the seated cel shift together for three frames.
     let clean = [], tearing = false, glitchTimer = 0, onScreen = false;
     function copyOf(canvas) {
         const c = document.createElement('canvas');
@@ -346,7 +446,7 @@
         clearTimeout(glitchTimer);
         if (still || !onScreen) return;
         glitchTimer = setTimeout(() => {
-            if (stage.classList.contains('empty') && explode === 0) tear();
+            if (stage.classList.contains('empty') && target === 0) tear();
             scheduleTear();
         }, 2200 + Math.random() * 3800);
     }
@@ -357,6 +457,16 @@
     lock.className = 'proof-lock';
     lock.textContent = 'SIGNAL LOCKED';
     stage.appendChild(lock);
+
+    // The frame sits in a mount, so the plate readout can live outside the slider
+    const portal = { hidden: true };
+    const mount = document.createElement('div');
+    mount.className = 'proof-mount';
+    stage.before(mount);
+    mount.append(stage);
+    let readyJob = -1;
+    function syncPortal() {}
+    on('deposit', () => { unfocus(true); });
 
     function keptThumb() {
         if (typeof thumbs !== 'object' || !palette) return null;
@@ -371,7 +481,7 @@
         if (!palette) return;
         $('mockup-badge').textContent = palette.coverage == null ? '—' : `${palette.coverage}%`;
         // main.js labels the button with the mode shown (◐ DARK / LIGHT), which
-        // reads like a page theme switch; here it names its action, like EJECT ⇄ INSTALL
+        // reads like a page theme switch; here it names its action, like EJECT ⇄ REASSEMBLE
         const inv = $('btn-invert');
         if (inv) {
             inv.textContent = proofInverted ? '◐ REVERT PROOF' : '◐ INVERT PROOF';
@@ -380,94 +490,551 @@
         render(proofInverted ? invertTheme(palette.theme) : palette.theme);
     });
 
-    // ---- Take apart / install ----
-    let explode = 0, pendingStep, direction = 0;
-    function setExplode(n) {
-        clearTimeout(pendingStep);
-        n = Math.max(0, Math.min(STEPS, n));
-        if (n === explode) return;
-        clearInspection();
-        const opening = explode === 0 && n > 0;
-        const nextDirection = Math.sign(n - explode);
-        if (nextDirection !== direction) scan(nextDirection > 0);
-        direction = nextDirection;
-        explode = n;
-        stage.style.setProperty('--e', (n / STEPS).toFixed(3));
-        stage.classList.toggle('apart', n > 0);
-        if (opening) {
-            tear();
-            plates.forEach((P, i) => setTimeout(() => FX.decode(P.tag, P.text, 260), i * 70));
+
+    // ---- Motion ----
+    // Hard, like the rest of the sheet: the stack moves in 40 ms frames, as
+    // the COLOUR BAR's Sandevistan does. One timeline p (0 seated … 1 apart)
+    // places every plate: the colours leave one at a time, top first, fast
+    // out and a hard stop with a two-frame kick; going back they speed up
+    // into the seat, so the inks slam into register. Each frame a plate
+    // moves, it leaves a solid silhouette of its colour where it was (four
+    // at most); when it stops they drop out, farthest first, one per frame.
+    // Cuts, never fades: solid → film, stack → poster, poster → poster.
+    const POSE = { rx: -7, ry: 38, rz: 0, depth: 1.25, zoom: 0.5, persp: 7 };
+    const PLAY_MS = 1150, STAGGER = 0.14, TICK = 40, KICK = 6, TURN_P = 0.24;
+    let p = 0, play = null, target = 0, explode = 0, focus = -1, hovered = -1, raf = 0, tick = -1, dim = 0;
+    // (window.__proofTime = 8 slows every move eightfold, for frame checks)
+    const now = () => performance.now() / (window.__proofTime || 1);
+    function wake() { if (!raf) raf = requestAnimationFrame(frame); }
+    const clamp01 = x => Math.max(0, Math.min(1, x));
+    const outQuart = t => 1 - Math.pow(1 - t, 4);
+    // a step of the way per frame: fast, then a firm landing
+    const approach = (x, g) => Math.abs(g - x) < 0.03 ? g : x + (g - x) * 0.45;
+
+    // Two beats on one timeline. TURN (p 0 … TURN_P): the proof turns as
+    // one block and steps back to the last plate's place. DEAL (TURN_P … 1):
+    // the colours come off its top one at a time and move forward. Back again it runs in reverse:
+    // the colours restack, the block turns face on, the inks seat.
+    let turn = 0;
+    const turnOf = () => outQuart(clamp01(p / TURN_P));
+    function placeOf(i) {
+        const n = plates.length, span = Math.min(STAGGER, 0.6 / Math.max(1, n - 1));
+        const order = n - 1 - i;                                  // top plate first
+        const d = clamp01((p - TURN_P) / (1 - TURN_P));
+        return outQuart(clamp01((d - order * span) / (1 - (n - 1) * span)));
+    }
+
+    // The stack is fitted to the frame once per size and plate count:
+    // measured at full separation, then shifted and scaled to sit centred
+    let fitted = { key: '', dx: 0, dy: 0, k: 1 };
+    function fit() {
+        const key = stage.clientWidth + 'x' + stage.clientHeight + ':' + plates.length;
+        if (fitted.key === key || !plates.length) return;
+        fitted = { key, dx: 0, dy: 0, k: 1 };
+        const box = stage.getBoundingClientRect();
+        const keepTurn = turn; turn = 1;
+        // perspective makes scale and shift interact: damped steps converge
+        for (let pass = 0; pass < 10; pass++) {
+            let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+            plates.forEach((P, i) => {
+                P.wrap.style.transform = pose(i, 1, 0, 0);
+                const r = P.face.getBoundingClientRect();
+                x0 = Math.min(x0, r.left); y0 = Math.min(y0, r.top); x1 = Math.max(x1, r.right); y1 = Math.max(y1, r.bottom);
+            });
+            const r = Math.min(box.width * 0.86 / (x1 - x0), box.height * 0.74 / (y1 - y0));
+            const ex = box.left + box.width / 2 - (x0 + x1) / 2;
+            // a little above centre: the floor shadows take the space below
+            const ey = box.top + box.height * 0.5 - (y0 + y1) / 2;
+            if (Math.abs(r - 1) < 0.004 && Math.abs(ex) < 1 && Math.abs(ey) < 1) break;
+            fitted.k *= Math.pow(r, 0.55);
+            fitted.dx += ex * 0.7;
+            fitted.dy += ey * 0.7;
         }
-        if (n === 0) {
-            tear();
-            lock.classList.remove('show'); void lock.offsetWidth; lock.classList.add('show');
+        turn = keepTurn;
+    }
+
+    function pose(i, e, f, h, jx = 0, jy = 0) {
+        const w = stage.clientWidth, n = plates.length, t = i - (n - 1) / 2;
+        const F = fitted, u = turn * (1 - f), ef = e * (1 - f);
+        jx += F.dx * u; jy += F.dy * u;
+        const dz = w * POSE.depth / Math.max(1, n - 1);
+        const arc = Math.sin(Math.PI * clamp01(f));
+        const rx = POSE.rx * u, ry = POSE.ry * u - arc * 9, rz = POSE.rz * u - arc * 1.5;
+        // Turned but not dealt, the films are a block standing at the last
+        // plate's place, 6% of a gap apart; each leaves its top and travels
+        // forward to its own slot (the last plate never moves)
+        const zBlock = (-(n - 1) / 2 + i * 0.06) * dz, zSlot = t * dz;
+        let z = u * (zBlock + (zSlot - zBlock) * e) + arc * w * 0.16 + h * w * 0.03;
+        const zoom = (1 - (1 - POSE.zoom * F.k) * turn) * (1 - f) + f;
+        if (i !== focus && !(plates[i].keep > performance.now())) z -= dim * w * 0.4;   // one being covered stays put
+        const y = -h * w * 0.014;
+        return `translate3d(${jx.toFixed(1)}px,${(jy + y).toFixed(1)}px,0) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) rotateZ(${rz.toFixed(2)}deg) scale3d(${zoom.toFixed(4)},${zoom.toFixed(4)},${zoom.toFixed(4)}) translateZ(${z.toFixed(1)}px)`;
+    }
+
+    // Each plate holds three full-size canvases (solid, film, poster) and a
+    // ground; drawn at once they overrun the GPU's tile budget and Chrome
+    // drops tiles (a flash, a plate shown in part). Only what can be seen
+    // stays in the layer tree; a fading one is kept until its fade is done.
+    const FADE_MS = 360;
+    function showOnly(P, film, poster, visible) {
+        const t = performance.now();
+        if (poster !== P.wasPoster) { P.wasPoster = poster; P.pfAt = t; setTimeout(wake, FADE_MS + 20); }
+        const fading = t - (P.pfAt || 0) < FADE_MS;
+        const want = {
+            solid: visible && !film,
+            film: visible && film && (!poster || fading),
+            poster: visible && (poster || fading),
+        };
+        for (const k in want) if (P.shows?.[k] !== want[k]) P.face.classList.toggle('no-' + k, !want[k]);
+        P.shows = want;
+        P.wrap.style.visibility = visible ? '' : 'hidden';
+    }
+
+    // afterimages: a solid silhouette left at the plate's last place
+    function pushStamp(P, i) {
+        if (still || !P.ghostURL || !P.last) return;
+        const el = P.stamps.find(g => !P.live.includes(g)) || P.live.shift();
+        el.style.transform = P.last;
+        el.style.zIndex = i === focus ? 49 : '';
+        el.style.display = 'block';
+        el.style.opacity = 1;
+        P.live.push(el);
+        if (P.live.length > STAMPS) hideStamp(P.live.shift());
+    }
+    function dropStamp(P) { const el = P.live.shift(); if (el) hideStamp(el); }
+    // a hidden stamp leaves the layer tree, so it costs no GPU memory
+    function hideStamp(el) { el.style.opacity = 0; el.style.display = 'none'; }
+
+    // Poster → poster. The head is a 2 px line of the new ink with a slit
+    // of its silhouette riding beside it, jittering in 40 ms steps; behind
+    // it the new poster, ahead of it the old. One sweep, eased: seamless,
+    // not a cut. (FIG. 1 develops its scan the same way.)
+    const SWAP_MS = 520;
+    const head = document.createElement('div');
+    head.className = 'proof-head';
+    head.setAttribute('aria-hidden', 'true');
+    head.innerHTML = '<i class="proof-head-slit"></i><i class="proof-head-line"></i><b class="proof-head-tag mono-text"></b>';
+    stage.append(head);
+    const slit = head.firstChild, headTag = head.lastChild;
+    function swap(N, dir) {
+        if (still) return;
+        const ease = 'cubic-bezier(.7,0,.25,1)';
+        const from = dir > 0 ? 'inset(0 100% 0 0)' : 'inset(0 0 0 100%)';
+        N.face.getAnimations().forEach(a => a.cancel());
+        // behind the head the new poster is whole at once: no fades
+        N.wrap.classList.add('swapping');
+        setTimeout(() => N.wrap.classList.remove('swapping'), SWAP_MS + 80);
+        N.face.animate([{ clipPath: from }, { clipPath: 'inset(0)' }], { duration: SWAP_MS, easing: ease });
+        head.style.setProperty('--ink', N.ink);
+        head.classList.toggle('back', dir < 0);
+        headTag.textContent = N.ink;
+        FX.decode(headTag, N.ink, SWAP_MS * 0.6);
+        slit.style.backgroundImage = N.ghostURL ? `url(${N.ghostURL})` : 'none';
+        head.getAnimations().forEach(a => a.cancel());
+        head.animate([
+            { left: dir > 0 ? '0%' : '100%', opacity: 1 },
+            { opacity: 1, offset: 0.9 },
+            { left: dir > 0 ? '100%' : '0%', opacity: 0 }
+        ], { duration: SWAP_MS, easing: ease });
+        // the slit shows the part of the silhouette that is under it
+        const w = stage.clientWidth;
+        slit.style.width = Math.max(28, Math.round(w * 0.07)) + 'px';
+        slit.style.backgroundSize = `${w}px 100%`;
+        const sw = slit.offsetWidth;
+        const bx = x => dir > 0 ? `${-x - 1}px 0` : `${-x + sw + 1}px 0`;
+        slit.animate([{ backgroundPosition: bx(0) }, { backgroundPosition: bx(w) }].map((k, j) => dir > 0 ? k : [{ backgroundPosition: bx(w) }, { backgroundPosition: bx(0) }][j]),
+            { duration: SWAP_MS, easing: ease });
+        slit.animate([
+            { translate: '0 0' }, { translate: '0 -3%' }, { translate: '0 2%' }, { translate: '0 -1%' },
+            { translate: '0 4%' }, { translate: '0 -2%' }, { translate: '0 1%' }, { translate: '0 0' }
+        ], { duration: SWAP_MS, easing: 'steps(1, end)' });
+    }
+
+    // The poster develops: the plate's flight is hard, its image settles soft
+    function cutIn(P, from = 0) {
+        if (still) return;
+        P.face.animate([
+            { opacity: from, transform: `translateX(${from ? 1.6 : 0}%) scale(${from ? 1.012 : 1})` },
+            { opacity: 1, transform: 'none' }
+        ], { duration: from ? 340 : 260, easing: 'cubic-bezier(.2,.7,.2,1)' });
+    }
+
+    function frame() {
+        raf = 0;
+        const t = now(), k = Math.floor(t / TICK);
+        if (k === tick && !still) { raf = requestAnimationFrame(frame); return; }
+        tick = k;
+        fit();
+        let busy = false;
+        if (play) {
+            const q = play.ms ? clamp01((t - play.t0) / play.ms) : 1;
+            p = play.from + (play.to - play.from) * q;
+            if (q >= 1) play = null; else busy = true;
         }
+        turn = turnOf();
+        plates.forEach((P, i) => {
+            const e0 = P.e, f0 = P.f;
+            P.e = placeOf(i);
+            P.f = still ? P.fgoal : approach(P.f, P.fgoal);
+            P.h = still ? P.hgoal : approach(P.h, P.hgoal);
+            const moved = Math.abs(P.e - e0) > 0.003 || Math.abs(P.f - f0) > 0.003;
+            if (moved) { pushStamp(P, i); busy = true; }
+            else if (P.live.length) { dropStamp(P); busy = true; }
+            // landing in the stack: kick out, then sit
+            if (e0 < 0.999 && P.e >= 0.999 && target === 1) P.kick = 2;
+            // back on the block: a short knock the other way
+            if (e0 > 0.001 && P.e <= 0.001 && target === 0) P.kick = -2;
+            if (P.kick > 0) { P.kx = P.kick === 2 ? KICK : KICK / 2; P.kick--; busy = true; }
+            else if (P.kick < 0) { P.kx = P.kick === -2 ? -KICK / 2 : -KICK / 4; P.kick++; busy = true; }
+            else P.kx = 0;
+            if (P.f !== P.fgoal || P.h !== P.hgoal) busy = true;
+        });
+        // a plate pulled out: the rest are cut away, not faded
+        const F = focus >= 0 && plates[focus] ? plates[focus].f : 0;
+        dim = F > 0.12 ? 1 : 0;
+        stage.style.setProperty('--dim', dim);
+        plates.forEach((P, i) => {
+            const e = P.e;
+            const tf = pose(i, e, P.f, P.h, P.jx + P.kx, P.jy);
+            P.wrap.style.transform = tf;
+            P.last = tf;
+            P.wrap.style.setProperty('--e', e.toFixed(3));
+            P.wrap.style.setProperty('--film', e > 0.1 ? 1 : 0);
+            const poster = i === focus && P.f > 0.9 ? 1 : 0;
+            if (poster && P.shown !== readyJob) P.shown = readyJob;   // film → poster crossfades in CSS
+            if (!poster) P.shown = -1;
+            P.wrap.style.setProperty('--pf', poster);
+            const hoverDim = hovered >= 0 && hovered !== i && focus < 0 ? 0.45 : 1;
+            const kept = P.keep > performance.now();
+            if (kept) busy = true;
+            P.wrap.style.setProperty('--op', i === focus || kept ? 1 : (1 - dim) * hoverDim);
+            P.wrap.style.zIndex = i === focus ? 50 : kept || P.f > 0.02 ? 48 : '';
+            if (kept) P.wrap.style.setProperty('--pf', 1);
+            showOnly(P, e > 0.1, poster || kept, (i === focus || kept || (1 - dim) * hoverDim > 0));
+            P.shadow.style.transform = pose(i, e, P.f, 0, P.jx + P.kx, P.jy) + ' translateY(50%) rotateX(90deg) scaleY(0.16)';
+            P.shadow.style.opacity = e > 0.6 && P.f < 0.05 && !dim ? 1 : 0;
+        });
+        if (busy || play) raf = requestAnimationFrame(frame);
+        else settled();
+    }
+
+    // When nothing moves: the slider value, the lock
+    let wasApart = false;
+    function settled() {
+        const apart = target > 0;
+        explode = Math.round(p * STEPS);
+        stage.classList.toggle('apart', p > 0);
+        if (wasApart && !apart && p === 0) seat();
+        wasApart = apart;
         syncEject();
     }
-    function runTo(target) {
-        clearTimeout(pendingStep);
-        const dir = Math.sign(target - explode);
-        if (!dir) return;
-        if (still) { setExplode(target); return; }
-        const step = () => { setExplode(explode + dir); if (explode !== target) pendingStep = setTimeout(step, 90); };
+
+    // The inks slip out of register for three frames before they lift
+    function slip(amp) {
+        if (still) return;
+        let k = 0;
+        const step = () => {
+            plates.forEach(P => {
+                P.jx = k < 3 ? (Math.random() - 0.5) * amp * (1 - k / 4) : 0;
+                P.jy = k < 3 ? (Math.random() - 0.5) * amp / 3 : 0;
+            });
+            wake();
+            if (k++ < 3) setTimeout(step, TICK);
+        };
         step();
     }
-    // Keep the stack centred as the ink count changes.
-    function sizeDepth() {
-        const w = stage.clientWidth;
-        stage.style.setProperty('--z-step', (w * 1.05 / Math.max(1, plates.length - 1)).toFixed(1) + 'px');
-        stage.style.setProperty('--persp', (w * 5).toFixed(0) + 'px');
+    // Seated: the colours close into register from their own sides, the
+    // frame takes the hit once, and the set reports it
+    function seat() {
+        if (!still) {
+            const n = plates.length;
+            let k = 0;
+            const step = () => {
+                plates.forEach((P, i) => {
+                    const a = [5, 2, 0][k] || 0, dir = i - (n - 1) / 2;
+                    P.jx = dir * a; P.jy = -dir * a * 0.3;
+                });
+                wake();
+                if (k++ < 2) setTimeout(step, TICK);
+            };
+            step();
+            rig.animate([{ transform: 'scale(1.016)' }, { transform: 'scale(1.006)' }, { transform: 'scale(1)' }], { duration: 120, easing: 'steps(1, end)' });
+            FX.split(stage, 200);
+        }
+        lock.classList.remove('show'); void lock.offsetWidth; lock.classList.add('show');
     }
+
+    // ---- Take apart / install ----
+    function playTo(to, ms) {
+        to = clamp01(to);
+        play = { from: p, to, t0: now(), ms: still ? 0 : ms };
+        tick = -1;
+        wake();
+    }
+    function runTo(to, ms) {
+        to = clamp01(to);
+        if (to === target && !play && Math.abs(p - to) < 1e-3) return;
+        if (to === 0 && focus >= 0) unfocus();
+        const opening = p === 0 && to > 0;
+        target = to;
+        explode = 0;
+        if (opening && !still) { slip(16); FX.split(stage, 220); scan(true); }
+        else if (to === 0 && !still) scan(false);
+        stage.classList.add('apart');
+        playTo(to, ms ?? PLAY_MS * Math.max(0.35, Math.abs(to - p)));
+        syncEject();
+    }
+
+    // ---- Pull one plate out: a poster ----
+    const caption = document.createElement('div');
+    caption.className = 'proof-caption';
+    caption.hidden = true;
+    const capHex = document.createElement('span');
+    capHex.className = 'proof-cap-hex';
+    const capShare = document.createElement('span');
+    capShare.className = 'proof-cap-share mono-text';
+    caption.append(capHex, capShare);
+    const srcBtn = document.createElement('button');
+    srcBtn.type = 'button';
+    srcBtn.className = 'proof-source-btn mono-text';
+    srcBtn.textContent = 'PHOTO';
+    srcBtn.hidden = true;
+    srcBtn.setAttribute('aria-pressed', 'false');
+    srcBtn.title = 'Show the photo under this colour';
+    mount.append(caption, srcBtn);
+    const source = document.createElement('canvas');
+    source.className = 'proof-source';
+    source.setAttribute('aria-hidden', 'true');
+    stage.insertBefore(source, rig);
+
+    function showCaption() {
+        const P = plates[focus];
+        if (!P) return;
+        capHex.textContent = P.ink;
+        capHex.style.setProperty('--ink', P.ink);
+        capShare.textContent = `${fmtShare(P.share)} OF THE PROOF`;
+        caption.hidden = srcBtn.hidden = false;
+        FX.decode(capHex, P.ink, 260);
+    }
+    function focusPlate(i) {
+        if (i < 0 || i >= plates.length || target < 1 || stage.classList.contains('empty')) return;
+        if (focus === i || !used(plates[i])) return;
+        const prev = focus;
+        focus = i;
+        plates.forEach(P => { P.hgoal = 0; });
+        hovered = -1;
+        drawPoster(plates[i]);
+        if (prev >= 0) {
+            // poster to poster: a scan head in the new ink crosses the frame
+            // and prints the new colour behind it; the old one stays ahead
+            // of it, then goes home unseen
+            const O = plates[prev], N = plates[i];
+            const dir = i > prev ? 1 : -1;
+            O.keep = performance.now() + SWAP_MS + 40;
+            N.f = N.fgoal = 1;
+            N.shown = readyJob;
+            N.wrap.style.setProperty('--pf', 1);
+            showOnly(N, true, true, true);
+            swap(N, dir);
+            setTimeout(() => {
+                if (focus === prev) return;
+                O.keep = 0; O.f = O.fgoal = 0;
+                O.live.forEach(hideStamp); O.live = [];
+                wake();
+            }, SWAP_MS + 60);
+        } else {
+            plates[i].fgoal = 1;
+            if (!still) FX.split(stage, 200);
+        }
+        showCaption();
+        stage.classList.add('focused');
+        wake();
+        syncEject();
+    }
+    function unfocus(instant) {
+        if (focus < 0) return;
+        const P = plates[focus];
+        focus = -1;
+        if (P) { P.fgoal = 0; if (instant) { P.f = 0; P.fv = 0; } }
+        caption.hidden = srcBtn.hidden = true;
+        setSource(false);
+        stage.classList.remove('focused');
+        wake();
+        syncEject();
+    }
+    function setSource(on) {
+        srcBtn.setAttribute('aria-pressed', on);
+        stage.classList.toggle('show-source', on);
+        if (on && reference) {
+            if (source.width !== W) { source.width = W; source.height = H; }
+            source.getContext('2d').drawImage(reference, 0, 0, W, H);
+        }
+    }
+    srcBtn.addEventListener('click', () => setSource(srcBtn.getAttribute('aria-pressed') !== 'true'));
+
+    // One chip per colour beside REASSEMBLE: the way to pick a plate without
+    // aiming at it in the stack. Hover lifts its plate; click pulls it out,
+    // a second click puts it back.
+    const chips = document.createElement('div');
+    chips.className = 'proof-inks';
+    chips.setAttribute('role', 'group');
+    chips.setAttribute('aria-label', 'Pull out one colour');
+    chips.hidden = true;
+    $('proof-eject').after(chips);
+    function buildChips() {
+        chips.replaceChildren(...plates.map((P, i) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'proof-chip';
+            b.style.setProperty('--ink', P.ink);
+            b.title = P.ink;
+            b.setAttribute('aria-label', used(P) ? `Pull out ${P.ink}` : `${P.ink}, not used in this proof`);
+            b.setAttribute('aria-pressed', 'false');
+            // an ink with nothing on its plate has no poster to show
+            if (!used(P)) { b.classList.add('unused'); b.setAttribute('aria-disabled', 'true'); }
+            b.addEventListener('click', () => { if (!used(P)) return; if (focus === i) unfocus(); else focusPlate(i); });
+            // the hint reads the colour out: what pulling it would show
+            const read = () => { reading = used(P) ? `${P.ink} · ${fmtShare(P.share)} OF THE PROOF` : `${P.ink} · NOT USED IN THIS PROOF`; syncEject(); };
+            b.addEventListener('pointerenter', () => { read(); if (focus < 0 && target === 1) { hovered = i; plates.forEach((Q, j) => { Q.hgoal = j === i ? 1 : 0; }); wake(); } });
+            b.addEventListener('pointerleave', () => { reading = ''; syncEject(); if (focus < 0) leave(); });
+            b.addEventListener('focus', read);
+            b.addEventListener('blur', () => { reading = ''; syncEject(); });
+            return b;
+        }));
+        syncChips();
+    }
+    // next/previous colour that has something on its plate
+    function step(from, d) {
+        const n = plates.length;
+        for (let k = 1; k <= n; k++) { const j = ((from + d * k) % n + n) % n; if (used(plates[j])) return j; }
+        return from;
+    }
+    // Keys for the whole proof: ← → step through the colours and Esc puts
+    // the poster back, wherever focus is inside it (frame, chips, PHOTO);
+    // a button keeps its own Enter and Space
+    const screenEl = stage.closest('.proof-screen');
+    screenEl.addEventListener('keydown', e => {
+        if (e.target === stage || stage.classList.contains('empty')) return;   // the frame has its own
+        const k = e.key;
+        const onChip = e.target.closest && e.target.closest('.proof-chip');
+        if (k === 'ArrowRight' || k === 'ArrowLeft') {
+            const d = k === 'ArrowRight' ? 1 : -1;
+            if (focus >= 0) { const to = step(focus, d); focusPlate(to); if (onChip) chips.children[to]?.focus(); }
+            else if (onChip) { const cur = [...chips.children].indexOf(onChip); chips.children[((cur + d) % plates.length + plates.length) % plates.length]?.focus(); }
+            else return;
+            e.preventDefault();
+        } else if (k === 'Escape' && focus >= 0) { unfocus(); e.preventDefault(); }
+    });
+    function syncChips() {
+        chips.hidden = target < 1 || !plates.length || stage.classList.contains('empty');
+        [...chips.children].forEach((b, i) => b.setAttribute('aria-pressed', focus === i));
+    }
+
+    // Keep the stack's depth right as the frame resizes
+    function sizeDepth() { stage.style.setProperty('--persp', (stage.clientWidth * POSE.persp).toFixed(0) + 'px'); wake(); }
     new ResizeObserver(sizeDepth).observe(stage);
 
     // One control: EJECT takes it apart, the same button seats it again
     const ejectBtn = $('proof-eject');
-    const hint = stage.parentNode.querySelector('.proof-hint');
-    const closedHint = hint.textContent;
+    const hint = stage.closest('.proof-screen').querySelector('.proof-hint');
+    const closedHint = 'CLICK OR DRAG THE FRAME';
+    let reading = '';
+    const narrow = matchMedia('(max-width: 600px)');
+    narrow.addEventListener('change', () => syncEject());
+    hint.textContent = closedHint;
     const syncEject = () => {
-        const apart = explode > 0;
-        hint.textContent = apart ? 'HOVER A PLATE TO SEE ITS INK' : closedHint;
-        ejectBtn.textContent = apart ? 'INSTALL' : 'EJECT PLATES';
+        const apart = target > 0;
+        syncPortal();
+        syncChips();
+        const F = plates[focus];
+        // on a narrow screen the caption is off the picture: the hint carries it
+        const posterHint = F && narrow.matches ? `${F.ink} · ${fmtShare(F.share)} OF THE PROOF · TAP TO RETURN` : 'CLICK TO RETURN';
+        hint.textContent = !apart ? closedHint : reading || (focus >= 0 ? posterHint : 'PICK A COLOUR');
+        ejectBtn.textContent = apart ? 'REASSEMBLE' : 'EJECT PLATES';
         ejectBtn.setAttribute('aria-pressed', apart);
         stage.setAttribute('aria-valuenow', explode);
-        stage.setAttribute('aria-valuetext', apart ? `Apart, step ${explode} of ${STEPS}` : 'Seated');
+        stage.setAttribute('aria-valuetext', focus >= 0 ? `Colour ${focus + 1} of ${plates.length}, ${plates[focus].ink}, pulled out` :
+            apart ? `Apart, step ${explode} of ${STEPS}` : 'Seated');
     };
-    ejectBtn.addEventListener('click', () => runTo(explode > 0 ? 0 : STEPS));
+    ejectBtn.addEventListener('click', () => runTo(target > 0 ? 0 : 1));
 
+    // Pointer: drag scrubs the timeline, a click ejects, pulls a plate out or sends it back
     let drag = null;
+    const layerIndex = el => { const l = el && el.closest && el.closest('.proof-layer'); return l ? plates.findIndex(P => P.wrap === l) : -1; };
     stage.addEventListener('pointerdown', e => {
         if (e.button !== 0 || stage.classList.contains('empty')) return;
-        clearInspection();
-        clearTimeout(pendingStep);
-        drag = { x: e.clientX, start: explode, step: Math.min(50, stage.clientWidth / 9) };
-        stage.setPointerCapture(e.pointerId);
+        drag = { x: e.clientX, y: e.clientY, start: p, moved: false, id: e.pointerId, hit: layerIndex(e.target), vt: performance.now(), vp: p, v: 0 };
     });
     stage.addEventListener('pointermove', e => {
-        if (drag) {
-            setExplode(drag.start + Math.round((e.clientX - drag.x) / drag.step));
-        } else if (e.pointerType !== 'touch' && !e.buttons) {
-            inspect(e.target.closest('.proof-layer'));
+        if (drag && e.buttons) {
+            const dx = e.clientX - drag.x;
+            if (!drag.moved && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(e.clientY - drag.y) && focus < 0) {
+                drag.moved = true;
+                stage.setPointerCapture(drag.id);
+                if (drag.start === 0 && !still) { slip(10); scan(true); }
+                stage.classList.add('apart');
+            }
+            if (drag.moved) {
+                play = null;
+                p = clamp01(drag.start + dx / (stage.clientWidth * 0.6));
+                const tn = performance.now(), dtm = tn - drag.vt;
+                if (dtm > 12) { drag.v = drag.v * 0.4 + 0.6 * (p - drag.vp) / dtm * 1000; drag.vt = tn; drag.vp = p; }
+                if (Math.abs(p - drag.vp) > 0.002) drag.vt = Math.max(drag.vt, tn - 12);
+                target = p;
+                wake();
+            }
+        } else if (e.pointerType !== 'touch' && focus < 0 && target === 1) {
+            const i = layerIndex(e.target);
+            if (i !== hovered) {
+                if (hovered >= 0 && plates[hovered]) plates[hovered].hgoal = 0;
+                hovered = i;
+                if (i >= 0) plates[i].hgoal = 1;
+                wake();
+            }
         }
     });
-    stage.addEventListener('pointerleave', clearInspection);
-    stage.addEventListener('lostpointercapture', () => { drag = null; });
-    stage.addEventListener('pointerup', () => { drag = null; });
-    stage.addEventListener('pointercancel', () => { drag = null; });
+    function leave() {
+        if (hovered >= 0 && plates[hovered]) plates[hovered].hgoal = 0;
+        hovered = -1;
+        wake();
+    }
+    stage.addEventListener('pointerleave', leave);
+    function fling(d) {
+        // a flick keeps going the way it was thrown; a slow release goes to the nearer end
+        const to = d.v > 0.9 ? 1 : d.v < -0.9 ? 0 : p >= 0.5 ? 1 : 0;
+        const speed = Math.max(0.9, Math.abs(d.v));
+        target = to;
+        playTo(to, Math.min(PLAY_MS, Math.abs(to - p) / speed * 1000));
+        syncEject();
+    }
+    stage.addEventListener('pointerup', e => {
+        if (!drag) return;
+        const d = drag;
+        drag = null;
+        // a rest before letting go spends the throw: the speed decays with
+        // the time since the last move (gone after ~0.2 s)
+        d.v *= Math.exp(-(performance.now() - d.vt) / 70);
+        if (d.moved) { fling(d); return; }
+        if (focus >= 0) unfocus();
+        else if (target === 0) runTo(1);
+        else if (d.hit >= 0 && layerIndex(e.target) === d.hit) focusPlate(d.hit);
+    });
+    stage.addEventListener('pointercancel', () => { if (drag && drag.moved) fling(drag); drag = null; });
 
-    // The frame is a slider for keys: Enter/Space as EJECT ⇄ INSTALL,
-    // arrows one step, Home seated, End fully apart
+    // The frame is a slider for keys: Enter/Space as EJECT ⇄ REASSEMBLE, →/← open
+    // and close; apart, 1–9 pull a colour out, ←/→ move to the next, Esc returns
     stage.addEventListener('keydown', e => {
         if (stage.classList.contains('empty')) return;
-        const to = {
-            Enter: explode > 0 ? 0 : STEPS, ' ': explode > 0 ? 0 : STEPS,
-            ArrowRight: explode + 1, ArrowUp: explode + 1,
-            ArrowLeft: explode - 1, ArrowDown: explode - 1,
-            Home: 0, End: STEPS
-        }[e.key];
-        if (to === undefined) return;
-        e.preventDefault();
-        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Home' || e.key === 'End') runTo(to);
-        else setExplode(to);
+        const k = e.key;
+        let done = true;
+        if (focus >= 0 && (k === 'ArrowRight' || k === 'ArrowLeft')) focusPlate(step(focus, k === 'ArrowRight' ? 1 : -1));
+        else if (focus >= 0 && (k === 'Escape' || k === 'Enter' || k === ' ')) unfocus();
+        else if (k === 'Enter' || k === ' ') runTo(target > 0 ? 0 : 1);
+        else if (k === 'ArrowRight' || k === 'ArrowUp' || k === 'End') runTo(1);
+        else if (k === 'ArrowLeft' || k === 'ArrowDown' || k === 'Home') runTo(0);
+        else if (/^[1-9]$/.test(k) && target === 1) focusPlate(+k - 1);
+        else done = false;
+        if (done) e.preventDefault();
     });
 
     applyMockupTheme();

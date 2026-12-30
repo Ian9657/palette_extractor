@@ -149,3 +149,91 @@ test('a larger frame (1920 wide) keeps the same plate count and coverage per ink
     const a = share(small), b = share(big);
     for (const ink of Object.keys(a)) if (ink !== 'undefined') assert.ok(Math.abs(a[ink] - (b[ink] ?? 0)) < 0.06, `${ink}: ${a[ink].toFixed(3)} vs ${(b[ink] ?? 0).toFixed(3)}`);
 });
+
+// ---- Film separation (EJECT): algo 'film' ----
+const JELLY = { bg: '#0B2C65', secondary: '#9C451A', primary: '#3875DA', accent: '#ED6304', text: '#F4A30A' };
+// a blue sea that darkens in bands (shadows of the blue), an orange body on the right
+const sea = (u, v) => {
+    if ((u - 0.78) ** 2 + (v - 0.45) ** 2 < 0.02) return [237, 99, 4];
+    const t = 0.55 + 0.45 * Math.cos(v * 9);          // 0.1 … 1: lit to shaded water
+    return [Math.round(56 * t + 14), Math.round(117 * t + 20), Math.round(218 * t + 30)];
+};
+const countInk = (r, hex, x0, x1) => {
+    let c = 0;
+    for (const buf of r.plates) {
+        const px = new Uint8ClampedArray(buf);
+        for (let y = 0; y < 540; y++) for (let x = x0; x < x1; x++) {
+            const i = (y * 960 + x) * 4;
+            if (px[i + 3] && '#' + [0, 1, 2].map(k => px[i + k].toString(16).padStart(2, '0')).join('').toUpperCase() === hex) c++;
+        }
+    }
+    return c;
+};
+
+test('film: one plate per ink (the line work rides on the darkest), every pixel on exactly one', () => {
+    const r = worker().send({ ...message(source(scene)), algo: 'film' });
+    assert.equal(r.plates.length, Object.keys(THEME).length);
+    assert.equal(r.films.length, r.plates.length);
+    for (const buf of r.films) assert.equal(buf.byteLength, 960 * 540 * 4);
+    const { hits, colours, n } = plateStats(r, 960);
+    let wrong = 0;
+    for (let p = 0; p < n; p++) if (hits[p] !== 1) wrong++;
+    assert.equal(wrong, 0, `${wrong} pixels not on exactly one plate`);
+    const seen = colours.map(c => [...c.seen]);
+    seen.forEach((s, i) => { assert.ok(s.length <= 1, `plate ${i} holds ${s.join(', ')}`); if (s.length) assert.equal(s[0], r.inks[i]); });
+    assert.equal(new Set(seen.flat()).size, seen.flat().length, 'two plates share an ink');
+    assert.equal(r.inks[r.dark], '#1A1A1A');
+});
+
+test('film: a blue sea\'s shadows stay blue — no ink from an unrelated hue (the old brown sea)', () => {
+    const w = worker();
+    const src = source(sea);
+    const classic = w.send(message(src, { theme: JELLY }));
+    const film = w.send({ ...message(null, { theme: JELLY, id: 2 }), algo: 'film' });
+    // left two thirds: water only
+    const oldBrown = countInk(classic, '#9C451A', 0, 600), newBrown = countInk(film, '#9C451A', 0, 600);
+    assert.ok(oldBrown > 1000, `the classic cut is expected to shade the sea in brown (${oldBrown})`);
+    assert.equal(newBrown, 0, `${newBrown} brown pixels in the sea`);
+    assert.equal(countInk(film, '#F4A30A', 0, 600) + countInk(film, '#ED6304', 0, 600), 0, 'orange or yellow in the sea');
+});
+
+test('film: INVERT re-inks the same plates — every film and solid keeps its shape, order and screen', () => {
+    const w = worker();
+    const r1 = w.send({ ...message(source(scene)), algo: 'film' });
+    // the opposite mode: the neutrals trade lightness, the rest keep theirs
+    const shown = { ...THEME, bg: THEME.text, text: THEME.bg };
+    const r2 = w.send({ ...message(null, { shown, id: 2 }), algo: 'film' });
+    assert.equal(r2.plates.length, r1.plates.length);
+    assert.equal(r2.dark, r1.dark, 'the line work moved to another plate');
+    const alphaOf = buf => { const a = new Uint8Array(buf); return a.filter((_, i) => i % 4 === 3); };
+    for (let i = 0; i < r1.films.length; i++) {
+        const f1 = alphaOf(r1.films[i]), f2 = alphaOf(r2.films[i]);
+        const s1 = alphaOf(r1.plates[i]), s2 = alphaOf(r2.plates[i]);
+        let df = 0, ds = 0;
+        for (let p = 0; p < f1.length; p++) { if (f1[p] !== f2[p]) df++; if (s1[p] !== s2[p]) ds++; }
+        assert.equal(df, 0, `film ${i}: ${df} pixels differ`);
+        assert.equal(ds, 0, `solid ${i}: ${ds} pixels differ`);
+    }
+    // same plates, the shown inks
+    const role = hex => Object.keys(THEME).find(k => THEME[k] === hex);
+    r1.inks.forEach((ink, i) => assert.equal(r2.inks[i], shown[role(ink)]));
+});
+
+test('film: an ink\'s dots stay on and round its own shapes — none spread over regions printed in another', () => {
+    const w = worker();
+    for (const [name, src, theme] of [['scene', source(scene), THEME], ['sea', source(sea), JELLY]]) {
+        const r = w.send({ ...message(src, { theme }), algo: 'film' });
+        const W = 960, H = 540, R = 12;
+        r.films.forEach((buf, i) => {
+            const f = new Uint8Array(buf), s = new Uint8Array(r.plates[i]);
+            // distance-to-own-solid within R: grow the solid by R (square)
+            const t = new Uint8Array(W * H), near = new Uint8Array(W * H);
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (s[(y * W + x) * 4 + 3]) for (let dx = -R; dx <= R; dx++) { const xx = x + dx; if (xx >= 0 && xx < W) t[y * W + xx] = 1; }
+            for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (t[y * W + x]) for (let dy = -R; dy <= R; dy++) { const yy = y + dy; if (yy >= 0 && yy < H) near[yy * W + x] = 1; }
+            let ink = 0, stray = 0;
+            for (let p = 0; p < W * H; p++) { const v = f[p * 4 + 3]; if (!v) continue; ink += v; if (!near[p]) stray += v; }
+            // (a few contour pixels of its own shapes may sit under line work)
+            assert.ok(stray <= Math.max(ink * 0.002, 255 * 60), `${name} film ${i} (${r.inks[i]}): ${(stray / Math.max(1, ink) * 100).toFixed(1)}% of its dots are away from its own shapes`);
+        });
+    }
+});

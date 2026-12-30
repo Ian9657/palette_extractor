@@ -312,6 +312,35 @@ function analyse(src, theme) {
     const salient = new Float32Array(n);
     for (let p = 0; p < n; p++) salient[p] = comp[p] >= 0 && keep.includes(comp[p]) ? 1 : 0;
 
+    // ---- Film separation only (EJECT, composeFilm): honest ink sources ----
+    // Every ink a pixel takes besides its own cel must match its hue: a
+    // shadow in a blue sea darkens to the next darker blue, never to the
+    // next darker ink by lightness alone (which was brown, in the jellyfish)
+    const chroma = q => Math.hypot(q.a, q.b);
+    const kin = (q, P) => {                       // same family of colour?
+        if (chroma(P) < 0.04 || chroma(q) < 0.04) return true;   // greys go with anything
+        const d = Math.abs(Math.atan2(q.b, q.a) - Math.atan2(P.b, P.a));
+        return Math.min(d, 2 * Math.PI - d) < 0.85;              // ≈ 50°
+    };
+    const sTo = new Int8Array(n).fill(-1), upF = new Int8Array(n).fill(-1);
+    for (let p = 0; p < n; p++) {
+        const own = pal[label[p]];
+        if (!shade[p] && !tone[p] && up[p] < 0) continue;
+        const q = { L: Ls[p], a: As[p], b: Bs[p] };
+        if (up[p] >= 0 && kin(q, pal[up[p]])) upF[p] = up[p];
+        if (!shade[p] && !tone[p]) continue;
+        let best = Infinity, bi = -1;
+        for (let j = 0; j < pal.length; j++) {
+            if (pal[j].L > own.L - 0.03 || !kin(q, pal[j]) || !kin(own, pal[j])) continue;
+            const d = labDist(q, pal[j]);
+            if (d < best) { best = d; bi = j; }
+        }
+        sTo[p] = bi;
+    }
+    // colour at detail level, for how much of each ink a pixel really holds
+    const Ad = Float32Array.from(A), Bd = Float32Array.from(B);
+    boxBlur(Ad, w, h, pa(1)); boxBlur(Bd, w, h, pa(1));
+
     // Up to the frame. Masks are mode-filtered on the way, like the cels;
     // a source with the frame's detail is already there
     const same = w === W;
@@ -327,10 +356,11 @@ function analyse(src, theme) {
         below: E.value(below), shade: E.mask(smooth(shade)), tone: E.mask(smooth(tone)),
         up: E.nearest(up, Int8Array), lift: E.value(lift), lit: E.mask(litF), hole: holes ? E.mask(hole) : null,
         dog: E.value(dog), salient: E.mask(salient),
-        keys, pal, crop, object, srcW, srcH
+        keys, pal, crop, object, srcW, srcH,
+        film: { sTo: E.nearest(sTo, Int8Array), upF: E.nearest(upF, Int8Array), L: E.value(L), A: E.value(Ad), B: E.value(Bd) }
     };
     // the frame's own cels decide the tone values again, now at full size
-    for (let p = 0; p < W * H; p++) if (!a.lit[p]) a.up[p] = -1;
+    for (let p = 0; p < W * H; p++) if (!a.lit[p]) a.up[p] = a.film.upF[p] = -1;
     cache = { key, a };
     return a;
 }
@@ -347,6 +377,41 @@ function dot(out, cx, cy, r, j) {
         }
     }
     out[Math.floor(cy) * W + Math.floor(cx)] = j;   // the smallest dot still prints
+}
+
+// Line (K), shared by both separations
+function inkLines(a) {
+    const { label, dog, pal } = a;
+    const n = W * H;
+    // Line (K): every cel boundary, plus strong edges inside cels where
+    // they form a stroke (≥ MIN_STROKE px); 2 px on silhouettes, where
+    // the two cels are far apart in lightness
+    const T = DOG_T, MIN_STROKE = 30 * S, LW = px(1);
+    const line = new Uint8Array(n), detail = new Uint8Array(n);
+    // an outline only where the two inks are visibly apart: neighbouring
+    // shades of one colour meet without a line, as in a cel
+    const okDist = (i, j) => Math.hypot(pal[i].L - pal[j].L, pal[i].a - pal[j].a, pal[i].b - pal[j].b);
+    const apart = pal.map((P, i) => pal.map((Q, j) => okDist(i, j) > OUTLINE_DE));
+    const pen = (x, y, w) => {   // a square nib of w px, down and right of (x, y)
+        for (let j = 0; j < w && y + j < H; j++) for (let i = 0; i < w && x + i < W; i++) line[(y + j) * W + x + i] = 1;
+    };
+    for (let y = 1; y < H - 1; y++) {
+        for (let x = 1; x < W - 1; x++) {
+            const p = y * W + x;
+            const q = label[p] !== label[p + 1] ? p + 1 : label[p] !== label[p + W] ? p + W : -1;
+            if (q >= 0 && apart[label[p]][label[q]]) pen(x, y, Math.abs(pal[label[p]].L - pal[label[q]].L) > 0.25 ? 2 * LW : LW);
+            else if (q < 0 && dog[p] < -T) detail[p] = 1;
+        }
+    }
+    // a detail stroke right beside an outline is the same edge twice
+    const near = new Float32Array(n);
+    for (let p = 0; p < n; p++) near[p] = line[p];
+    boxBlur(near, W, H, px(4));
+    for (let p = 0; p < n; p++) if (near[p] > 0) detail[p] = 0;
+    keepStrokes(detail, MIN_STROKE);
+    for (let p = 0; p < n; p++) if (detail[p]) pen(p % W, Math.floor(p / W), LW);
+
+    return line;
 }
 
 function compose(a, theme) {
@@ -389,33 +454,7 @@ function compose(a, theme) {
         }
     }
 
-    // Line (K): every cel boundary, plus strong edges inside cels where
-    // they form a stroke (≥ MIN_STROKE px); 2 px on silhouettes, where
-    // the two cels are far apart in lightness
-    const T = DOG_T, MIN_STROKE = 30 * S, LW = px(1);
-    const line = new Uint8Array(n), detail = new Uint8Array(n);
-    // an outline only where the two inks are visibly apart: neighbouring
-    // shades of one colour meet without a line, as in a cel
-    const okDist = (i, j) => Math.hypot(pal[i].L - pal[j].L, pal[i].a - pal[j].a, pal[i].b - pal[j].b);
-    const apart = pal.map((P, i) => pal.map((Q, j) => okDist(i, j) > OUTLINE_DE));
-    const pen = (x, y, w) => {   // a square nib of w px, down and right of (x, y)
-        for (let j = 0; j < w && y + j < H; j++) for (let i = 0; i < w && x + i < W; i++) line[(y + j) * W + x + i] = 1;
-    };
-    for (let y = 1; y < H - 1; y++) {
-        for (let x = 1; x < W - 1; x++) {
-            const p = y * W + x;
-            const q = label[p] !== label[p + 1] ? p + 1 : label[p] !== label[p + W] ? p + W : -1;
-            if (q >= 0 && apart[label[p]][label[q]]) pen(x, y, Math.abs(pal[label[p]].L - pal[label[q]].L) > 0.25 ? 2 * LW : LW);
-            else if (q < 0 && dog[p] < -T) detail[p] = 1;
-        }
-    }
-    // a detail stroke right beside an outline is the same edge twice
-    const near = new Float32Array(n);
-    for (let p = 0; p < n; p++) near[p] = line[p];
-    boxBlur(near, W, H, px(4));
-    for (let p = 0; p < n; p++) if (near[p] > 0) detail[p] = 0;
-    keepStrokes(detail, MIN_STROKE);
-    for (let p = 0; p < n; p++) if (detail[p]) pen(p % W, Math.floor(p / W), LW);
+    const line = inkLines(a);
 
     // Composite, printed over the line: echoes of the one main subject,
     // trailing towards the side of the frame with more room, far ones first
@@ -493,12 +532,168 @@ function compose(a, theme) {
     return { plates, lineShare: lineCount / n, srcW: a.srcW, srcH: a.srcH };
 }
 
+// ---- Film separation (EJECT) ----
+// The same cel, separated honestly: an ink appears on its plate only where
+// the photo holds that colour. Shadows and tones keep to the hue family of
+// the pixel they print on; the composite effects (echoes, fringe, glow)
+// move out of the pixels and into the motion (proof.js). The line work is
+// printed in the darkest ink, so it rides on that ink's plate: one plate
+// per ink, no second plate of the same colour.
+//
+// Each plate also comes back as a film: a halftone screen whose dots grow
+// with how much of that ink the photo holds there, the plate's own shapes
+// as a faint flat with a crisp contour, and, on the darkest, the line work.
+// Every film has its own screen angle, as in print.
+const SCREEN_ANGLES = [15, 75, 0, 45, 30, 60, 90, 105];
+const MEMBER_T = 0.0025;   // softness between neighbouring inks (labDist²)
+const MEMBER_GATE = 0.03;  // beyond about √ this, a pixel is not that ink at all
+
+// A mask grown by r pixels (square), in two separable passes
+function grow(m, r) {
+    const t = new Uint8Array(W * H), o = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) {
+        let last = -1e9;
+        for (let x = 0; x < W; x++) { if (m[y * W + x]) last = x; if (x - last <= r) t[y * W + x] = 1; }
+        last = 1e9;
+        for (let x = W - 1; x >= 0; x--) { if (m[y * W + x]) last = x; if (last - x <= r) t[y * W + x] = 1; }
+    }
+    for (let x = 0; x < W; x++) {
+        let last = -1e9;
+        for (let y = 0; y < H; y++) { if (t[y * W + x]) last = y; if (y - last <= r) o[y * W + x] = 1; }
+        last = 1e9;
+        for (let y = H - 1; y >= 0; y--) { if (t[y * W + x]) last = y; if (last - y <= r) o[y * W + x] = 1; }
+    }
+    return o;
+}
+
+function composeFilm(a, theme) {
+    // Every plate is cut from the photo and the extracted palette (a); the
+    // shown theme only inks them. So INVERT ⇄ REVERT re-inks the same films:
+    // the line work stays with the extracted darkest ink, and the order and
+    // screen angles stay put (choosing by the shown inks moved the outlines
+    // to another plate and re-screened every colour)
+    const ink = a.keys.map(k => hexToRgb(theme[k]));
+    const k = a.keys.length;
+    const { label, below, shade, tone, lift, pal, film } = a;
+    const darkest = pal.reduce((m, q, j) => (q.L < pal[m].L ? j : m), 0);
+    const n = W * H;
+
+    // The printed cel: colour, shadow in its own family, tone, light tone
+    const out = Uint8Array.from(label);
+    for (let p = 0; p < n; p++) if (shade[p] && film.sTo[p] >= 0) out[p] = film.sTo[p];
+    const G = 6 * S;
+    for (let y = G / 2; y < H; y += G) {
+        for (let x = G / 2 + (Math.round(y / G - 0.5) % 2) * G / 2; x < W; x += G) {
+            const p = Math.floor(y) * W + Math.floor(x);
+            const t = (below[p] - 0.015) / (SHADE - 0.015);
+            if (t > 0 && t < 1 && tone[p] && film.sTo[p] >= 0) dot(out, x, y, (0.4 + t * 6 * 0.42) * S, film.sTo[p]);
+        }
+    }
+    const GL = 4 * S;
+    for (let y = GL / 2; y < H; y += GL) {
+        for (let x = GL / 2 + (Math.round(y / GL - 0.5) % 2) * GL / 2; x < W; x += GL) {
+            const p = Math.floor(y) * W + Math.floor(x);
+            if (film.upF[p] < 0 || shade[p]) continue;
+            dot(out, x, y, GL * Math.sqrt(Math.min(0.5, lift[p]) / Math.PI), film.upF[p]);
+        }
+    }
+    const line = inkLines(a);
+    const hole = a.hole;
+
+    // Area per ink (line work counts for the darkest), bottom plate = most
+    const count = new Int32Array(k);
+    let lineCount = 0;
+    for (let p = 0; p < n; p++) {
+        if (hole && hole[p]) continue;
+        if (line[p]) { lineCount++; count[darkest]++; } else count[out[p]]++;
+    }
+    const order = a.keys.map((_, j) => j).sort((i, j) => count[j] - count[i]);
+
+    // How much of ink j the photo holds at p, 0…1
+    const d2 = new Float32Array(k);
+    const member = (p, j) => {
+        const q = { L: film.L[p], a: film.A[p], b: film.B[p] };
+        let sum = 1e-6;
+        for (let i = 0; i < k; i++) { d2[i] = labDist(q, pal[i]); sum += Math.exp(-d2[i] / MEMBER_T); }
+        return Math.exp(-d2[j] / MEMBER_T) / sum * Math.exp(-d2[j] / MEMBER_GATE);
+    };
+
+    const P = 5 * S, LW = Math.max(1, Math.round(1.25 * S));
+    const solids = [], films = [], shares = [];
+    order.forEach((j, slot) => {
+        // the plate's own big shapes: its cels and the shadows it gives
+        const shape = new Uint8Array(n);
+        for (let p = 0; p < n; p++) shape[p] = (shade[p] && film.sTo[p] >= 0 ? film.sTo[p] : label[p]) === j ? 1 : 0;
+        const alpha = new Float32Array(n);
+        for (let p = 0; p < n; p++) if (shape[p]) alpha[p] = 0.1;
+        // where its dots may fall: its own shapes and one screen pitch round
+        // them. Likeness alone spilled an ink across regions printed in
+        // another (a light blue's dots over the whole of a sea: "it shouldn't
+        // be there"); at a shape's edge a soft fringe of dots still reads
+        const near = grow(shape, Math.round(P));
+        // halftone, on this plate's own angle
+        const ang = SCREEN_ANGLES[slot % SCREEN_ANGLES.length] * Math.PI / 180;
+        const ca = Math.cos(ang), sa = Math.sin(ang), cx = W / 2, cy = H / 2;
+        const m = Math.ceil(Math.hypot(W, H) / 2 / P) + 1;
+        for (let u = -m; u <= m; u++) for (let v = -m; v <= m; v++) {
+            const x = cx + (u * ca - v * sa) * P, y = cy + (u * sa + v * ca) * P;
+            if (x < -P || y < -P || x > W + P || y > H + P) continue;
+            const xi = Math.min(W - 1, Math.max(0, x | 0)), yi = Math.min(H - 1, Math.max(0, y | 0));
+            const p0 = yi * W + xi;
+            let c = member(p0, j);
+            if (shape[p0]) c = Math.max(c, 0.22);
+            else if (c < 0.12 || !near[p0]) continue;
+            const r = P * Math.sqrt(Math.min(1, c) / Math.PI) * 1.02, R = Math.ceil(r + 1);   // full cover still leaves the screen's gaps
+            for (let yy = Math.max(0, Math.floor(y) - R); yy <= Math.min(H - 1, Math.floor(y) + R); yy++) {
+                for (let xx = Math.max(0, Math.floor(x) - R); xx <= Math.min(W - 1, Math.floor(x) + R); xx++) {
+                    const cov = r - Math.hypot(xx + 0.5 - x, yy + 0.5 - y) + 0.5;
+                    if (cov <= 0) continue;
+                    const q = yy * W + xx, v2 = cov > 1 ? 1 : cov;
+                    if (v2 > alpha[q]) alpha[q] = v2;
+                }
+            }
+        }
+        // a crisp contour round its shapes
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+            const p = y * W + x;
+            if (!shape[p]) continue;
+            let edge = false;
+            for (let s = 1; s <= LW && !edge; s++) {
+                edge = (x - s < 0 || !shape[p - s]) || (x + s >= W || !shape[p + s]) ||
+                    (y - s < 0 || !shape[p - s * W]) || (y + s >= H || !shape[p + s * W]);
+            }
+            if (edge) alpha[p] = 1;
+        }
+        // line work: all of it on the darkest plate (it is printed in that
+        // ink); on every other film, the strokes inside its own shapes, so
+        // each plate is drawn as well as filled
+        if (j === darkest) { for (let p = 0; p < n; p++) if (line[p]) alpha[p] = 1; }
+        else for (let p = 0; p < n; p++) if (line[p] && shape[p] && alpha[p] < 0.9) alpha[p] = 0.9;
+
+        const c = ink[j];
+        const solid = new Uint8ClampedArray(n * 4), fb = new Uint8ClampedArray(n * 4);
+        for (let p = 0; p < n; p++) {
+            if (hole && hole[p]) continue;
+            if (line[p] ? j === darkest : out[p] === j) {
+                solid[p * 4] = c.r; solid[p * 4 + 1] = c.g; solid[p * 4 + 2] = c.b; solid[p * 4 + 3] = 255;
+            }
+            if (alpha[p] > 0) {
+                fb[p * 4] = c.r; fb[p * 4 + 1] = c.g; fb[p * 4 + 2] = c.b; fb[p * 4 + 3] = Math.round(alpha[p] * 255);
+            }
+        }
+        solids.push(solid.buffer); films.push(fb.buffer);
+        shares.push(count[j] / n);
+    });
+    return { plates: solids, films, shares, inks: order.map(j => theme[a.keys[j]]), dark: order.indexOf(darkest),
+        lineShare: lineCount / n, srcW: a.srcW, srcH: a.srcH };
+}
+
 self.onmessage = e => {
     const m = e.data;
     if (m.W !== W) { W = m.W; H = m.H; S = W / 960; cache = { key: '', a: null }; }
     const a = analyse(m.src, m.theme);
     if (!a) return;
-    const r = compose(a, m.shown);
+    const r = m.algo === 'film' ? composeFilm(a, m.shown) : compose(a, m.shown);
     r.id = m.id;
-    self.postMessage(r, r.plates);
+    self.postMessage(r, r.films ? r.plates.concat(r.films) : r.plates);
 };

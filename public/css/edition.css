@@ -1237,3 +1237,273 @@ h1, h2, h3, .title,
 /* Errors (DESIGN.md §6.1: --danger, errors only): Fig. 1's caption, a button whose action failed */
 .fig-error { color: var(--danger); font-weight: 600; }
 .btn-export.failed { background: transparent; color: var(--danger); border-color: var(--danger); }
+
+/* ---- 04 Proof, film EJECT (proof.js; ?eject=classic keeps the rules above) ----
+   Each plate is a slab of clear film: a face, four thin sides lit from the
+   top-left, a contact shadow on the shared floor. The script sets per layer
+   --ink, --e (0 seated … 1 in the stack), --film (solid cel → film), --pf
+   (film → poster when pulled out) and --op; the stage carries --dim. */
+.proof-mount { position: relative; }
+.proof-stage.film { overflow: hidden; }
+.proof-stage.film.apart { background: var(--desk, #080D18); }
+.film .proof-rig { perspective: var(--persp, 2400px); perspective-origin: 50% 42%; }
+.film .proof-layer,
+.film .proof-ghost,
+.film .proof-shadow {
+    position: absolute;
+    inset: 0;
+    transform-origin: 50% 50%;
+    transition: none;
+    will-change: transform;
+    pointer-events: none;
+}
+.film .proof-layer { --film: 0; --pf: 0; --op: 1; transform: none; transform-style: preserve-3d; pointer-events: auto; }
+.film.apart .proof-layer,
+.film.apart .proof-layer:last-child { outline: none; background: none; }
+.film .proof-face { position: absolute; inset: 0; opacity: var(--op); }
+.film .proof-face canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.film .proof-solid { opacity: calc(1 - var(--film)); }
+.film .proof-film { opacity: calc(var(--film) * (1 - var(--pf))); }
+.film .proof-poster { opacity: var(--pf); }
+/* film base: smoked, so a plate in front reads in front instead of mixing
+   into the ones behind; a breath of its ink, a sheen from the top-left that
+   slides as the slab turns, two registration punches on one line */
+.film .proof-face::before,
+.film .proof-face::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: calc(var(--film) * (1 - var(--pf)));
+}
+.film .proof-face::before {
+    z-index: -1;
+    background: color-mix(in srgb, var(--ink, #F5F0E8) 6%, rgb(8 13 24 / 0.3));
+    box-shadow: inset 0 0 0 1px var(--ink, #F5F0E8), inset 0 2px 0 0 rgb(245 240 232 / 0.5);
+}
+.film .proof-layer.paper .proof-face::before {
+    background: rgb(200 205 210 / 0.34);
+    box-shadow: inset 0 0 0 1px var(--text-color), inset 0 2px 0 0 #FFFFFF;
+}
+.film .proof-face::after {
+    background:
+        radial-gradient(circle at 7% 5.5%, var(--desk, #080D18) 0 0.55%, color-mix(in srgb, var(--ink, #F5F0E8) 60%, transparent) 0.6% 0.75%, transparent 0.8%),
+        radial-gradient(circle at 93% 5.5%, var(--desk, #080D18) 0 0.55%, color-mix(in srgb, var(--ink, #F5F0E8) 60%, transparent) 0.6% 0.75%, transparent 0.8%);
+}
+/* thickness: the sides fold back from the face; only those facing the reader show */
+.film .proof-side {
+    --t: 12px;
+    position: absolute;
+    display: block;
+    backface-visibility: hidden;
+    opacity: calc(var(--op) * var(--film) * (1 - var(--pf)));
+}
+.film .proof-side-top    { left: 0; top: 0; width: 100%; height: var(--t); transform-origin: top; transform: rotateX(-90deg);
+    background: color-mix(in srgb, var(--ink, #F5F0E8) 45%, #F5F0E8); }
+.film .proof-side-bottom { left: 0; bottom: 0; width: 100%; height: var(--t); transform-origin: bottom; transform: rotateX(90deg);
+    background: color-mix(in srgb, var(--ink, #F5F0E8) 30%, #05080F); }
+.film .proof-side-left   { left: 0; top: 0; width: var(--t); height: 100%; transform-origin: left; transform: rotateY(90deg);
+    background: color-mix(in srgb, var(--ink, #F5F0E8) 50%, #2A3344); }
+.film .proof-side-right  { right: 0; top: 0; width: var(--t); height: 100%; transform-origin: right; transform: rotateY(-90deg);
+    background: color-mix(in srgb, var(--ink, #F5F0E8) 30%, #05080F); }
+.film .proof-shadow {
+    background: linear-gradient(transparent 50%, rgb(0 0 0 / 0.6) 50%, rgb(0 0 0 / 0.6) 82%, transparent 82%);
+    opacity: 0;
+}
+.film .proof-ghost { background: center / 100% 100% no-repeat; opacity: 0; }
+
+/* each plate carries only a chip of its ink */
+.film .proof-tag {
+    left: 3.2%;
+    top: 4.2%;
+    width: 2.2%;
+    aspect-ratio: 1;
+    padding: 0;
+    font-size: 0;
+    transform: none;
+    background: var(--ink);
+    border: 1px solid rgb(245 240 232 / 0.75);
+    opacity: calc(var(--film) * (1 - var(--pf)));
+    z-index: 2;
+}
+.film .proof-tag::before { display: none; }
+.film.apart .proof-tag { opacity: calc(var(--film) * (1 - var(--pf))); }
+.film.apart:not(.focused) .proof-layer { cursor: pointer; }
+.film.focused { cursor: zoom-out; }
+
+/* the photo, under a pulled-out colour, on request */
+.film .proof-source {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.6s cubic-bezier(.3,.6,.2,1);
+}
+/* PHOTO: the photo rises behind the poster as its ground thins */
+.film.show-source .proof-source { opacity: 0.75; }
+
+/* the poster's caption: its ink, large, and its share of the photo */
+.proof-caption:not([hidden]) {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    z-index: 3;
+    display: flex;
+    align-items: stretch;
+    pointer-events: none;
+    background: var(--alert-ink);
+    border: 1px solid var(--hairline);
+    color: var(--text-color);
+    font-size: var(--fs-label);
+    line-height: 1;
+}
+.proof-caption > * { display: flex; align-items: center; gap: 0.5em; padding: 0.42rem 0.65rem 0.38rem; }
+.proof-caption > * + * { border-left: 1px solid var(--hairline); }
+.proof-cap-hex { font-family: var(--font-display); font-weight: 700; letter-spacing: 0.08em; }
+.proof-cap-hex::before { content: ""; width: 0.8em; height: 0.8em; background: var(--ink); box-shadow: 0 0 0 1px currentColor; }
+.proof-cap-share { font-size: var(--fs-micro); letter-spacing: 0.14em; opacity: 0.75; }
+.proof-source-btn:not([hidden]) {
+    position: absolute;
+    right: 12px;
+    top: 12px;
+    z-index: 3;
+    font-size: var(--fs-micro);
+    letter-spacing: 0.14em;
+    color: var(--text-color);
+    background: var(--alert-ink);
+    border: 1px solid var(--hairline);
+    padding: 0.4rem 0.6rem;
+    cursor: pointer;
+}
+.proof-source-btn[aria-pressed="true"] { background: var(--text-color); color: var(--alert-ink); }
+.proof-source-btn:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+@media (max-width: 650px) {
+    .film .proof-side { --t: 6px; }
+    .proof-source-btn:not([hidden]) { right: 6px; top: 6px; }
+}
+
+/* the colour chips beside INSTALL */
+.proof-inks:not([hidden]) { display: flex; gap: 6px; align-items: center; }
+.proof-chip {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    background: var(--ink);
+    border: 1px solid var(--hairline);
+    cursor: pointer;
+    transition: transform 0.12s ease-out;
+}
+.proof-chip:hover { transform: translateY(-2px); border-color: var(--text-color); }
+.proof-chip[aria-pressed="true"] { outline: 2px solid var(--text-color); outline-offset: 2px; }
+.proof-chip:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+@media (max-width: 600px) { .proof-chip { width: 26px; height: 26px; } }
+
+/* a poster's ground: paper for a dark ink, the desk for a light one */
+.film .proof-ground {
+    position: absolute;
+    inset: 0;
+    background: #0A0F19;
+    opacity: var(--pf);
+    transition: opacity 0.6s cubic-bezier(.3,.6,.2,1);
+}
+.film .paper .proof-ground { background: #E9E4DA; }
+.film.show-source .proof-ground { opacity: calc(var(--pf) * 0.28); }
+
+/* SIGNAL LOCKED keeps its OSD plate and flicker, in the corner: the seated
+   proof stays clear */
+.proof-stage.film .proof-lock {
+    left: 12px;
+    top: 12px;
+    translate: none;
+    font-size: var(--fs-label);
+    padding: 0.45rem 0.7rem 0.4rem;
+    border: 1px solid var(--hairline);
+}
+.film.focused .proof-film, .film.focused .proof-poster { transition: opacity 0.28s ease-out; }
+.proof-meta-ink { display: inline-block; width: 0.75em; height: 0.75em; margin-right: 0.4em; vertical-align: -0.05em; background: var(--ink); box-shadow: 0 0 0 1px var(--hairline); }
+.proof-film-meta .proof-label { margin-right: 0.15em; }
+
+/* poster → poster: the scan head (proof.js swap) */
+.proof-head {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 0;
+    z-index: 3;
+    pointer-events: none;
+    opacity: 0;
+}
+.proof-head-line {
+    position: absolute;
+    top: 0; bottom: 0; left: -1px;
+    width: 2px;
+    background: var(--ink);
+    box-shadow: -6px 0 0 -0.5px color-mix(in srgb, var(--ink) 45%, transparent);
+}
+.proof-head.back .proof-head-line { box-shadow: 6px 0 0 -0.5px color-mix(in srgb, var(--ink) 45%, transparent); }
+/* a slit of the new colour's silhouette, just ahead of the line */
+.proof-head-slit {
+    position: absolute;
+    top: 0; bottom: 0; left: 1px;
+    background-repeat: no-repeat;
+    opacity: 0.9;
+}
+.proof-head.back .proof-head-slit { left: auto; right: 1px; }
+.film .swapping .proof-ground, .film .swapping .proof-poster, .film .swapping .proof-film { transition: none !important; }
+/* the slit's own edge: a hairline of the ink */
+.proof-head-slit { box-shadow: inset -1px 0 0 var(--ink); }
+.proof-head.back .proof-head-slit { box-shadow: inset 1px 0 0 var(--ink); }
+/* ticks along the head, and the colour it is printing, riding at the bottom */
+.proof-head-line::after {
+    content: "";
+    position: absolute;
+    top: 0; bottom: 0; left: 2px;
+    width: 5px;
+    background: repeating-linear-gradient(to bottom, var(--ink) 0 1px, transparent 1px 24px);
+}
+.proof-head.back .proof-head-line::after { left: auto; right: 2px; }
+.proof-head-tag {
+    position: absolute;
+    bottom: 12px;
+    left: 8px;
+    padding: 0.3rem 0.5rem 0.26rem;
+    background: var(--alert-ink);
+    border: 1px solid var(--ink);
+    color: var(--text-color);
+    font-size: var(--fs-micro);
+    letter-spacing: 0.12em;
+    white-space: nowrap;
+}
+.proof-head.back .proof-head-tag { left: auto; right: 8px; }
+/* out of the layer tree when not seen (proof.js showOnly) */
+.film .no-solid .proof-solid, .film .no-film .proof-film, .film .no-poster .proof-poster, .film .no-poster .proof-ground { display: none; }
+.film .proof-ghost { display: none; }
+/* Raster each part of a plate once at its full size: as the stack turns and
+   zooms, Chrome would otherwise re-raster every frame at the new scale and
+   show tiles blank until it catches up (plates flash, or show in part). */
+.film .proof-face, .film .proof-face > canvas, .film .proof-ground, .film .proof-side { will-change: transform; }
+/* the translucent scan band belongs to the classic stack; the film moves carry it */
+.film .proof-sweep { display: none; }
+/* an ink with nothing on its plate: shown, struck through, not pullable */
+.proof-chip.unused {
+    cursor: default;
+    background: linear-gradient(to top right, transparent calc(50% - 1px), var(--text-color) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)), var(--ink);
+    opacity: 0.55;
+}
+.proof-chip.unused:hover { transform: none; border-color: var(--hairline); }
+/* narrow: chips wrap inside the column; the poster caption leaves the
+   picture and its readout goes to the hint under the frame */
+.proof-inks:not([hidden]) { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+@media (max-width: 600px) {
+    .proof-mount .proof-caption:not([hidden]) { display: none; }
+    .proof-controls .proof-hint { flex-basis: 100%; margin-left: 0; text-align: right; }
+    .proof-screen:has(.proof-stage.focused) .proof-controls .proof-hint { display: block; opacity: 0.85; }
+}
+/* Tablet: a dense matrix (6+ colours) takes the phone's short role labels */
+@media (min-width: 601px) and (max-width: 1100px) {
+    .a11y-matrix table.dense .a11y-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .a11y-matrix table.dense .a11y-abbr { display: inline; }
+}

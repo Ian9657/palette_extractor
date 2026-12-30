@@ -42,7 +42,7 @@ async function ejectAnimation(browser, url) {
     const box = await page.evaluate(() => {
         const sec = document.getElementById('proof-screen').closest('section').getBoundingClientRect();
         const sheet = document.querySelector('.sheet').getBoundingClientRect();
-        const meta = document.getElementById('proof-rev').parentElement.getBoundingClientRect();
+        const meta = (document.querySelector('.proof-film-meta') || document.getElementById('proof-rev').parentElement).getBoundingClientRect();
         return { x: sec.x, y: Math.max(0, sec.y), right: sheet.right - 24, bottom: Math.min(innerHeight, meta.bottom + 28) };
     });
     const cdp = await page.context().newCDPSession(page);
@@ -115,7 +115,7 @@ async function shareCard(browser, url) {
         .sw span { font-family: 'IBM Plex Mono'; font-weight: 600; font-size: 15px; }
     </style><div class="top mono"><span>VOL. 01 — SIGNAL EDITION</span><span>PALETTE.ETARC.NET</span><span class="tag">FILED</span></div>
     <div class="mast"><h1>PALETTE</h1><div class="side"><b>EXTRACTOR</b><span class="mono">A REGISTER OF COLOUR</span></div></div>
-    <div class="body"><div class="shot"></div><div><span class="mono kick">ACCESSION — PE-2026-0001</span>
+    <div class="body"><div class="shot"></div><div><span class="mono kick">SCAN — PE-2026-0001</span>
     <p>Five colours chosen by saliency, coverage and diversity — measured, proofed and filed.</p><div class="bar">${swatches}</div></div></div>`);
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(800);
