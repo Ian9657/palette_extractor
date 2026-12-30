@@ -51,13 +51,19 @@ body {
 }
 .mark span { margin-left: 1.2em; color: #4A5161; }
 
-/* ---- the rack ---- */
+/* ---- the rack: an anchor at the centre; frame and slots size from --slots ---- */
 .rack {
-    position: absolute; left: 50%; bottom: var(--floor);
-    width: calc(var(--w) * 2 + var(--gap) * 3);
+    position: absolute; left: 50%; bottom: var(--floor); width: 0;
     height: calc(var(--legs) + var(--h));
-    transform: translateX(-50%);
+    --rack-w: calc(var(--w) * var(--slots, 2) + var(--gap) * (var(--slots, 2) + 1));
 }
+.frame {
+    position: absolute; left: 50%; bottom: 0; height: 100%;
+    width: var(--rack-w); transform: translateX(-50%);
+    transition: width 0.6s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.frame.back { z-index: 1; }
+.frame.front { z-index: 3; pointer-events: none; }
 .bar, .post, .foot { position: absolute; background: var(--metal); border-radius: 1px; }
 .post { bottom: 0; top: calc(var(--h) * 0.34); width: 2.5px; }
 .post.left { left: 0; } .post.right { right: 0; }
@@ -65,7 +71,7 @@ body {
 .bar.top { top: calc(var(--h) * 0.34); }
 .bar.base { bottom: var(--legs); }
 .bar.lip {   /* the front wire the issues lean against */
-    bottom: calc(var(--legs) + var(--h) * 0.2); height: 3px; z-index: 3;
+    bottom: calc(var(--legs) + var(--h) * 0.2); height: 3px;
     background: linear-gradient(var(--metal-lit), var(--metal));
     box-shadow: 0 3px 6px rgba(0, 0, 0, 0.5);
 }
@@ -73,10 +79,69 @@ body {
 .foot.left { left: calc(var(--w) * -0.08); } .foot.right { right: calc(var(--w) * -0.08); }
 
 .slots {
-    position: absolute; left: var(--gap); right: var(--gap); bottom: calc(var(--legs) + 2px);
+    position: absolute; left: 50%; bottom: calc(var(--legs) + 2px);
+    transform: translateX(-50%);
     display: flex; gap: var(--gap); z-index: 2;
 }
 .slot { position: relative; width: var(--w); height: var(--h); }
+.slot.arrive .mag { animation: arrive 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.slot.arrive .tag { animation: fade 0.5s 0.4s both; }
+@keyframes arrive { from { transform: translateY(calc(var(--h) * -0.35)); opacity: 0; } }
+@keyframes fade { from { opacity: 0; } }
+
+/* ---- back issues: lying flat in a low wire basket under the rack ---- */
+.basket {
+    position: absolute; left: 50%; bottom: 0; z-index: 2;
+    width: calc(var(--w) * 1.3); height: calc(var(--legs) * 0.78);
+    transform: translateX(-50%);
+    border: 0; padding: 0; background: none; cursor: pointer; font: inherit;
+    transition: opacity 0.5s;
+    --t: max(5px, calc(var(--h) * 0.03));   /* one issue's thickness */
+}
+.basket.empty { opacity: 0; pointer-events: none; }
+.pile {
+    position: absolute; left: 7%; right: 7%; bottom: 3px;
+    display: flex; flex-direction: column-reverse;
+}
+.spine {
+    height: var(--t); margin-top: -0.5px;
+    background: #E6E2DA; color: #8C877E;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.28);
+    font-size: calc(var(--t) * 0.62); letter-spacing: 0.2em; line-height: 1;
+    display: flex; align-items: center; padding-left: 0.8em;
+    transform: translateX(var(--dx, 0));
+    transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.basket-wire {   /* rim, sides and a few upright wires in front of the pile */
+    position: absolute; inset: 0; pointer-events: none;
+    border: 2px solid var(--metal); border-top-color: var(--metal-lit);
+    background: repeating-linear-gradient(90deg, transparent 0 calc(12.5% - 1px), rgba(94, 90, 83, 0.9) calc(12.5% - 1px) 12.5%);
+}
+.basket .basket-tag { top: -5px; z-index: 4; }   /* clipped to the rim, like the rack's tags */
+.basket:hover .spine, .basket:focus-visible .spine { transform: translateX(var(--dx, 0)) translateY(-2px); }
+.basket:focus-visible { outline: 1px dashed var(--metal-lit); outline-offset: 6px; }
+
+/* back issues spread out to choose from */
+.browse {
+    position: fixed; inset: 0; z-index: 5;
+    --w: min(15vw, 26vh);
+    --h: calc(var(--w) * 4 / 3); --gap: calc(var(--w) * 0.16);   /* re-derived at this size */
+    display: flex; flex-wrap: wrap; align-content: center; align-items: center; justify-content: center;
+    gap: calc(var(--w) * 0.45) var(--gap); padding: 6vh 6vw;
+    background: rgba(11, 15, 23, 0.86);
+    animation: fade 0.35s both;
+}
+.browse .slot { animation: arrive 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--i) * 60ms); }
+.browse .tag { top: calc(100% + 14px); }
+
+.sim {
+    position: fixed; right: 24px; bottom: 20px; z-index: 9; display: flex; gap: 8px;
+}
+.sim button {
+    font: 11px 'IBM Plex Mono', monospace; letter-spacing: 0.14em;
+    background: none; color: #8A91A0; border: 1px solid #2A303C; padding: 7px 10px; cursor: pointer;
+}
+.sim button:hover { color: #C9CED8; border-color: #4A5161; }
 
 /* ---- one issue ---- */
 .mag {
@@ -104,7 +169,7 @@ body {
 /* a small paper card clipped to the front wire */
 .tag {
     position: absolute; left: 50%; top: calc(80% + 3px); z-index: 4;
-    transform: translateX(-50%);
+    transform: translateX(-50%); pointer-events: none;
     padding: 5px 8px 6px;
     background: #D9D4CA; color: #3A3832;
     font-size: clamp(8px, calc(var(--w) * 0.032), 11px); letter-spacing: 0.16em; white-space: nowrap;
@@ -114,7 +179,7 @@ body {
 
 .mag:hover, .mag:focus-visible { transform: translateY(calc(var(--h) * -0.1)); }
 .mag:hover .shadow, .mag:focus-visible .shadow { transform: translate(16px, 14px); filter: blur(16px); opacity: 0.8; }
-.slots:has(.mag:hover) .mag:not(:hover) .book,
+.slots:has(.mag:hover) .mag:not(:hover) .book, .browse:has(.mag:hover) .mag:not(:hover) .book,
 .slots:has(.mag:focus-visible) .mag:not(:focus-visible) .book { filter: brightness(0.6); }
 
 /* the lifted issue's inks, cast onto the wall and ground around it */

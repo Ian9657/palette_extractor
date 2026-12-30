@@ -15,35 +15,26 @@
         <div class="glow" aria-hidden="true"></div>
         <div class="spill" aria-hidden="true"></div>
 
-        <p class="mark">PALETTE <span>VOLUMES 01–02</span></p>
+        <p class="mark">PALETTE <span class="mark-count"></span></p>
 
-        <!-- a wire magazine rack by the shop door, one slot per issue -->
+        <!-- a wire rack by the shop door: the latest issues face out on it,
+             back issues lie in the basket at its foot (collection.js) -->
         <div class="rack">
-            <span class="bar top"></span>
-            <span class="post left"></span>
-            <span class="post right"></span>
-            <span class="bar base"></span>
-            <span class="foot left"></span>
-            <span class="foot right"></span>
-
-            <div class="slots">
-                <div class="slot">
-                    <a class="mag" href="../zine/" data-page="#F4F0E8" data-inks="#EF4444 #3B82F6 #F5F0E8">
-                        <span class="shadow"></span>
-                        <span class="book"><span class="cover blank"><span>VOL. 01</span><em>COVER</em></span></span>
-                    </a>
-                    <span class="tag"><b>VOL. 01</b>APR 2026</span>
-                </div>
-                <div class="slot">
-                    <a class="mag" href="../" data-page="#111927" data-inks="#3875DA #ED6304 #F4A30A #00E5FF">
-                        <span class="shadow"></span>
-                        <span class="book"><span class="cover blank"><span>VOL. 02</span><em>COVER</em></span></span>
-                    </a>
-                    <span class="tag"><b>VOL. 02</b>DEC 2026</span>
-                </div>
+            <div class="frame back">
+                <span class="bar top"></span>
+                <span class="post left"></span>
+                <span class="post right"></span>
+                <span class="bar base"></span>
+                <span class="foot left"></span>
+                <span class="foot right"></span>
             </div>
-
-            <span class="bar lip"></span>
+            <div class="slots"></div>
+            <div class="frame front"><span class="bar lip"></span></div>
+            <button class="basket" type="button" aria-label="Back issues">
+                <span class="pile"></span>
+                <span class="basket-wire"></span>
+                <span class="tag basket-tag"></span>
+            </button>
         </div>
     </main>
     <script src="collection.js"></script>
