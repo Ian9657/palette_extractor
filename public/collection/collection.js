@@ -30,12 +30,12 @@
         t.style.transform = `translate3d(${xOn(v.wall, v.s)}vh, ${v.y - LIP + 0.3}vh, ${DEEP + 0.06}vh)`;
     });
 
-    // the view is panned left of the picture's centre (a shift lens: the
-    // perspective is unchanged) so the volumes sit nearer the middle; on
+    // the view is panned right of the picture's centre (a shift lens: the
+    // perspective is unchanged), the corner at the middle of the view; on
     // narrow screens the stage scales so both fit (screen x -62 to -2 vh,
     // with a margin) and pans only as far as needed to keep them in
     let k = 1, dx = 0;
-    const L = -62, R = -2, PAN = -16, EDGE = 130;
+    const L = -62, R = -2, PAN = 8, EDGE = 130;
     const fit = () => {
         const aspect = innerWidth / innerHeight;
         k = Math.max(0.455, Math.min(1, aspect * 100 / (R - L + 6)));
