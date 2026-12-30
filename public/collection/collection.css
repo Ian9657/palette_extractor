@@ -22,7 +22,9 @@ body { background: #D9D4CC; overflow: hidden; font-family: 'IBM Plex Mono', mono
 .scene::after {        /* lens falloff, over everything */
     content: ''; position: absolute; inset: 0; pointer-events: none;
     background: radial-gradient(ellipse 75% 85% at 50% 45%, transparent 55%, rgba(40, 30, 20, 0.16));
+    transition: opacity 0.5s ease;
 }
+body.diving .scene::after { opacity: 0; }   /* the lens is left behind as the eye goes into the page */
 .stage {
     position: absolute; left: 50%; top: 50%;
     width: 260vh; height: 220vh; margin: -110vh 0 0 -130vh;
@@ -37,6 +39,7 @@ body { background: #D9D4CC; overflow: hidden; font-family: 'IBM Plex Mono', mono
     transition: opacity 0.6s ease;
 }
 body.reading .veil { opacity: 0.38; }
+body.diving .veil { background: var(--tone); opacity: 1; transition: opacity 0.5s ease 0.1s, background-color 0.3s; }
 
 .corner, .wall { position: absolute; width: 0; height: 0; transform-style: preserve-3d; }
 .corner { left: 50%; top: 50%; transform: translate3d(8vh, 0, 0); }
@@ -97,10 +100,16 @@ body.reading .veil { opacity: 0.38; }
 .vol.go .cover::after { opacity: 0.4; background-position: 0 0; transition: background-position 1.1s ease, opacity 0.6s ease; }
 .vol.open .cover { transform: rotateY(-165deg); }
 
-.inside {              /* the inside of the cover: the volume's ground, shaded at the spine */
-    background: linear-gradient(90deg, rgb(0 0 0 / 0.22), transparent 10%), var(--tone);
+.inside {              /* the first page: the volume's own page, printed (--page, set by collection.js) */
+    background: var(--page, none) 50% 0 / 100% auto no-repeat, var(--tone);
     transform: translateZ(-0.03vh);
 }
+.inside::before {      /* shaded at the spine, until the eye is in the page */
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(90deg, rgb(0 0 0 / 0.3), transparent 12%);
+    transition: opacity 0.4s ease;
+}
+body.diving .inside::before { opacity: 0; }
 .back { background: #E2DDD5; transform: translateZ(-0.55vh) rotateY(180deg); }
 .edge {                /* the page block: fine layers */
     background: repeating-linear-gradient(90deg, #E8E3DB 0 0.04vh, #CFC9BF 0.04vh 0.07vh);
@@ -118,6 +127,7 @@ body.reading .veil { opacity: 0.38; }
     transition: opacity 0.7s ease;
 }
 .vol.go .lift::before { opacity: 0.42; }
+body.diving .vol.go .lift::before { opacity: 0; transition: opacity 0.35s ease; }   /* no air left once the eye is in the page */
 
 /* the drawn copy's shadow on the copy behind it: the sun is up and to the left */
 .shade {
@@ -154,7 +164,7 @@ body.leaving .fade { opacity: 1; }
 /* coming back: the volume's ground until the copy is in your hands; then it is put back */
 html.returning .fade { opacity: 1; transition: none; }
 body.snap .vol, body.snap .lift, body.snap .cover, body.snap .cover::before, body.snap .cover::after,
-body.snap .veil, body.snap .fade, body.snap .tag, body.snap .mark, body.snap .shade { transition: none !important; }
+body.snap .veil, body.snap .fade, body.snap .inside::before, body.snap .scene::after, body.snap .tag, body.snap .mark, body.snap .shade { transition: none !important; }
 .vol.homing .lift { opacity: 1; transition: transform 0.45s cubic-bezier(0.3, 0.7, 0.3, 1), opacity 0s; }
 
 @media (prefers-reduced-motion: reduce) {

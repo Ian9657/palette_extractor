@@ -75,16 +75,32 @@
         return { Sx: -dx / k, Sy: MAG.h * f / 2, f, ry: 0, rx: 0 };
     };
 
-    // between two poses, eased, along a shallow arc upward
+    // into the page: the open copy's inside page fills the screen's width,
+    // its top at the top; the volume's real page carries on from there
+    const divePose = () => {
+        const f = innerWidth / (k * innerHeight / 100) / MAG.w;
+        return { Sx: -dx / k, Sy: -50 / k + MAG.h * f, f, ry: 0, rx: 0 };
+    };
+
+    // what is printed inside each cover: the volume's page as it opens (the
+    // way in) or once it is up (the way out); tools/collection-bake/pages.js
+    const size = () => (innerWidth < 700 ? 'm' : 'd');
+    const pageArt = (vol, state) => `url("/collection/page-${vol}-${state}-${size()}.webp")`;
+    setTimeout(() => vols.forEach(a => ['open', 'full'].forEach(st => {
+        new Image().src = `/collection/page-${a.dataset.vol}-${st}-${size()}.webp`;
+    })), 1200);
+
+    // between two poses, eased; nearness eases in proportion (so a zoom reads
+    // even), and a flight may rise along a shallow arc
     const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-    const fly = (a, from, to, ms) => new Promise(done => {
+    const fly = (a, from, to, ms, arc = 4) => new Promise(done => {
         const wall = VOLS[+a.dataset.vol].wall, t0 = performance.now();
         const lerp = (p, q, e) => p + (q - p) * e;
         const step = now => {
             const t = Math.min(1, (now - t0) / ms), e = ease(t);
             const p = {
-                Sx: lerp(from.Sx, to.Sx, e), Sy: lerp(from.Sy, to.Sy, e) - Math.sin(Math.PI * e) * 4,
-                f: lerp(from.f, to.f, e), ry: lerp(from.ry, to.ry, e), rx: lerp(from.rx, to.rx, e),
+                Sx: lerp(from.Sx, to.Sx, e), Sy: lerp(from.Sy, to.Sy, e) - Math.sin(Math.PI * e) * arc,
+                f: Math.exp(lerp(Math.log(from.f), Math.log(to.f), e)), ry: lerp(from.ry, to.ry, e), rx: lerp(from.rx, to.rx, e),
             };
             a.style.transform = toLocal(wall, p);
             if (t < 1) requestAnimationFrame(step); else done();
@@ -95,63 +111,65 @@
     const body = document.body;
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const wait = ms => new Promise(r => setTimeout(r, ms));
+    const toneOf = a => getComputedStyle(a).getPropertyValue('--tone');
     let busy = false;
     vols.forEach(a => a.addEventListener('click', async e => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;   // new tab: let it
         e.preventDefault();
         if (busy) return;
         busy = true;
-        const v = VOLS[+a.dataset.vol], go = () => { location.href = a.getAttribute('href'); };
-        try { sessionStorage.setItem('shelf.out', JSON.stringify({ vol: +a.dataset.vol, t: Date.now() })); } catch {}
-        if (reduce) { body.classList.add('leaving'); setTimeout(go, 200); return; }
+        const vol = +a.dataset.vol, v = VOLS[vol], go = () => { location.href = a.getAttribute('href'); };
+        try { sessionStorage.setItem('shelf.out', JSON.stringify({ vol, t: Date.now() })); } catch {}
+        if (reduce) { body.style.setProperty('--tone', toneOf(a)); body.classList.add('leaving'); setTimeout(go, 200); return; }
         // one motion, its parts overlapping: off the shelf into your hands;
-        // the cover opens as it arrives, onto the volume's ground; that
-        // ground fills the view; the volume's page takes over from it
-        body.style.setProperty('--tone', getComputedStyle(a).getPropertyValue('--tone'));
+        // the cover opens as it arrives, on the volume's first page; the eye
+        // goes on into that page until it is the screen, and the volume's
+        // real page takes over at exactly that picture
+        body.style.setProperty('--tone', toneOf(a));
+        a.style.setProperty('--page', pageArt(vol, 'open'));
         a.classList.add('go');
         body.classList.add('reading');
         a.style.zIndex = 3;
-        fly(a, restPose(v), handsPose(), 680);
-        await wait(430);
+        fly(a, restPose(v), handsPose(), 560);
+        await wait(330);
         a.classList.add('open');
-        await wait(280);
-        body.classList.add('leaving');
-        await wait(320);
+        await wait(290);
+        body.classList.add('diving');
+        await fly(a, handsPose(), divePose(), 660, 0);
         go();
     }));
 
     // back from a volume (by its SHELF link or the browser's back button): the
-    // copy you took is in your hands, closed, as the page comes up; it goes
-    // back onto the stack and the room comes up again. Once: the note left
-    // on the way out is used up.
+    // way in, backwards. The page comes up as the volume's page, inside the
+    // open cover; the eye draws back out of it, the cover closes and the copy
+    // goes back onto its stack, the room coming up. Once: the note left on
+    // the way out is used up.
     const returning = async () => {
         let out = null;
         try { out = JSON.parse(sessionStorage.getItem('shelf.out')); sessionStorage.removeItem('shelf.out'); } catch {}
-        document.documentElement.classList.remove('returning');
         busy = false;
         vols.forEach(a => { a.classList.remove('go', 'open', 'homing'); a.style.zIndex = ''; atRest(a); });
-        body.classList.remove('reading', 'leaving');
-        if (!out || Date.now() - out.t > 3 * 3600e3 || reduce) return;
-        const a = vols.find(x => +x.dataset.vol === out.vol);
-        if (!a) return;
+        body.classList.remove('reading', 'leaving', 'diving');
+        const a = out && !reduce && Date.now() - out.t < 3 * 3600e3 ? vols.find(x => +x.dataset.vol === out.vol) : null;
+        if (!a) { document.documentElement.classList.remove('returning'); return; }
         const v = VOLS[out.vol];
         busy = true;
-        // in place at once, as the way in ended: the volume's ground over
-        // everything, the copy open in your hands; then the ground clears,
-        // the cover closes and the copy goes back, the room coming up
-        body.style.setProperty('--tone', getComputedStyle(a).getPropertyValue('--tone'));
-        body.classList.add('snap', 'reading', 'leaving');
-        a.classList.add('go', 'open'); a.style.zIndex = 3; a.style.transform = toLocal(v.wall, handsPose());
-        void a.offsetWidth;
+        body.style.setProperty('--tone', toneOf(a));
+        a.style.setProperty('--page', pageArt(out.vol, 'full'));
+        body.classList.add('snap', 'reading', 'diving');
+        a.classList.add('go', 'open'); a.style.zIndex = 3; a.style.transform = toLocal(v.wall, divePose());
+        document.documentElement.classList.remove('returning');
+        void a.offsetWidth;                                    // all of it applied, with no transitions
         body.classList.remove('snap');
         await new Promise(requestAnimationFrame);
-        body.classList.remove('leaving');
-        await wait(120);
+        body.classList.remove('diving');
+        const back = fly(a, divePose(), handsPose(), 600, 0);
+        await wait(330);
         a.classList.remove('open');
-        await wait(260);
+        await back;
         a.classList.add('homing'); a.classList.remove('go');      // the shelf's light comes back onto it
         body.classList.remove('reading');
-        await fly(a, handsPose(), restPose(v), 700);
+        await fly(a, handsPose(), restPose(v), 620);
         a.classList.remove('homing'); a.style.zIndex = '';
         busy = false;
     };
