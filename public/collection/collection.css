@@ -6,8 +6,7 @@
     --room: #05080E;       /* deeper than either volume's darkest ink */
     --table: #0A0F19;
     --label: #6B7383;
-    --tilt: 40deg;
-    --w: clamp(180px, 23vw, 360px);
+    --w: min(23vw, 42vh);
 }
 
 * { box-sizing: border-box; margin: 0; }
@@ -28,32 +27,14 @@ body {
 }
 .mark span { margin-left: 1.2em; color: #4A5161; }
 
-/* ---- the table, seen from where a visitor stands ---- */
-.view {
-    position: absolute; inset: 0;
-    perspective: 1700px;
-    perspective-origin: 50% 20%;
-    display: grid; place-items: center;
-}
-.table {
-    position: relative;
-    width: min(1400px, 100vw);
-    height: min(980px, 72vw);
-    margin-top: 6vh;
-    transform: rotateX(var(--tilt));
-    transform-style: preserve-3d;
-    /* a polished dark top: one broad sheen, edges sinking into the room */
-    background:
-        radial-gradient(60% 50% at 50% 42%, rgba(160, 178, 210, 0.06), transparent 70%),
-        radial-gradient(90% 80% at 50% 50%, var(--table), var(--room) 75%);
-}
+/* ---- the table, seen straight from above: it is the whole room ---- */
+.view, .table { position: absolute; inset: 0; }
 
 /* ---- one magazine ---- */
 .mag {
     position: absolute; left: var(--x); top: var(--y);
     width: var(--w); aspect-ratio: 3 / 4;
     transform: translate(-50%, -50%) rotateZ(var(--r));
-    transform-style: preserve-3d;
     text-decoration: none; color: inherit;
     outline: none;
     cursor: pointer;
@@ -75,15 +56,14 @@ body {
 }
 .book {
     position: absolute; inset: 0;
-    transform: translateZ(2px);
     transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1), filter 0.6s ease;
     /* the page block under the cover: a few hairlines of paper */
-    box-shadow: 1px 1px 0 #D8D2C6, 2px 2px 0 #BDB7AB, 3px 3px 0 #9E998F, 4px 4px 0 rgba(0, 0, 0, 0.5);
+    box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.4), 2px 2px 0 #B4AFA6;
 }
 /* the light falls from above the far edge: the cover is brightest there */
 .book::after {
     content: ''; position: absolute; inset: 0; pointer-events: none;
-    background: linear-gradient(170deg, rgba(255, 250, 240, 0.08), transparent 40%, rgba(0, 0, 0, 0.12));
+    background: radial-gradient(120% 90% at 50% 20%, rgba(255, 250, 240, 0.06), transparent 60%, rgba(0, 0, 0, 0.14));
 }
 .label {
     position: absolute; left: 0; top: calc(100% + 26px);
@@ -93,7 +73,7 @@ body {
 }
 .label b { font-weight: 600; color: #A9B0BE; margin-right: 0.9em; }
 
-.mag:hover .book, .mag:focus-visible .book { transform: translateZ(22px); }
+.mag:hover .book, .mag:focus-visible .book { transform: translate(-3px, -5px) scale(1.012); }
 .mag:hover .shadow, .mag:focus-visible .shadow { transform: translate(14px, 22px) scale(1.04); filter: blur(18px); opacity: 0.7; }
 .mag:hover .pool, .mag:focus-visible .pool { opacity: 1; }
 .mag:hover .label, .mag:focus-visible .label { color: #C9CED8; }
@@ -103,7 +83,7 @@ body {
 
 /* the hovered issue's inks, cast onto the table */
 .spill {
-    position: fixed; inset: 0; pointer-events: none; z-index: 1;
+    position: fixed; inset: 0; pointer-events: none;
     mix-blend-mode: screen;
     opacity: 0;
     transition: opacity 0.7s ease;
@@ -111,63 +91,15 @@ body {
 }
 .spill.on { opacity: 1; }
 
-/* ---- covers: each in its own volume's type and colour ---- */
-.cover {
-    position: absolute; inset: 0; overflow: hidden;
-    --u: calc(var(--w) / 100);
-    display: flex; flex-direction: column;
+/* ---- covers: blank until the owner sets them ---- */
+.cover { position: absolute; inset: 0; overflow: hidden; }
+.blank {
+    background: #E6E2DA; color: #8C877E;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: calc(var(--w) * 0.07);
+    font-size: calc(var(--w) * 0.035); letter-spacing: 0.2em;
 }
-
-.v01 { background: #F4F0E8; color: #1A1A1A; padding: calc(var(--u) * 9) calc(var(--u) * 8) calc(var(--u) * 8); }
-.v01::before {   /* the edition's frame with its blue offset */
-    content: ''; position: absolute; inset: calc(var(--u) * 4) calc(var(--u) * 5) calc(var(--u) * 4) calc(var(--u) * 4);
-    border: calc(var(--u) * 0.5) solid #1A1A1A; box-shadow: calc(var(--u) * 1.1) 0 0 #3B82F6;
-    pointer-events: none;
-}
-.v01-line { display: flex; justify-content: space-between; font-size: calc(var(--u) * 3); letter-spacing: 0.14em; }
-.v01-line b { font-weight: 600; }
-.v01-line span { color: #6E6A63; }
-.v01-title {
-    margin-top: calc(var(--u) * 9);
-    font-family: 'Space Grotesk', sans-serif; font-weight: 700;
-    font-size: calc(var(--u) * 15.5); line-height: 0.86; letter-spacing: -0.045em;
-}
-.v01-sub { margin-top: calc(var(--u) * 6); font-size: calc(var(--u) * 2.9); letter-spacing: 0.12em; line-height: 1.6; font-weight: 600; }
-.v01-bar {
-    margin-top: auto; height: calc(var(--u) * 34);
-    display: flex; border: calc(var(--u) * 0.5) solid #1A1A1A;
-}
-.v01-bar i { flex: 1; background: var(--c); position: relative; }
-.v01-bar em {
-    position: absolute; left: calc(var(--u) * 1.6); top: calc(var(--u) * 1.8);
-    font: 700 calc(var(--u) * 1.9) 'Space Grotesk', sans-serif; letter-spacing: 0.02em;
-    color: var(--t, #F5F0E8);
-}
-
-.v02 { background: #111927; color: #F5F0E8; padding: calc(var(--u) * 7) calc(var(--u) * 7) 0; }
-.v02-line {
-    display: flex; justify-content: space-between;
-    font-size: calc(var(--u) * 2.8); letter-spacing: 0.16em;
-    padding-bottom: calc(var(--u) * 2.4); border-bottom: calc(var(--u) * 0.3) solid #F5F0E8;
-}
-.v02-line b { font-weight: 600; }
-.v02-title {
-    margin-top: calc(var(--u) * 5);
-    font-family: 'Chakra Petch', sans-serif; font-weight: 700;
-    font-size: calc(var(--u) * 20.5); line-height: 0.9; letter-spacing: -0.02em;
-    text-shadow: calc(var(--u) * 1.3) calc(var(--u) * 1.1) 0 #00E5FF;
-}
-.v02-sub { margin-top: calc(var(--u) * 3); font-size: calc(var(--u) * 2.6); letter-spacing: 0.2em; color: #00E5FF; }
-.v02-art {
-    margin: calc(var(--u) * 6) calc(var(--u) * -7) 0; width: calc(100% + calc(var(--u) * 14));
-    flex: 1; min-height: 0; object-fit: cover; object-position: 72% 40%;
-    display: block;
-}
-.v02-foot {
-    display: flex; justify-content: space-between;
-    margin: 0 calc(var(--u) * -7); padding: calc(var(--u) * 2.4) calc(var(--u) * 7) calc(var(--u) * 3);
-    font-size: calc(var(--u) * 2.4); letter-spacing: 0.18em; background: #111927;
-}
+.blank em { font-style: normal; align-self: center; margin-bottom: 40%; opacity: 0.6; }
 
 /* ---- picking one up ---- */
 .room::after {   /* the room dims when an issue is picked up */
@@ -198,12 +130,11 @@ body {
 }
 .flood.on { opacity: 1; }
 
-/* ---- narrow: one above the other, a gentler tilt ---- */
+/* ---- narrow: one above the other ---- */
 @media (max-width: 700px) {
-    :root { --tilt: 34deg; --w: 46vw; }
-    .table { height: 150vw; margin-top: 4vh; }
-    .mag[data-vol="01"] { --x: 36% !important; --y: 28% !important; }
-    .mag[data-vol="02"] { --x: 62% !important; --y: 70% !important; }
+    :root { --w: min(52vw, 30vh); }
+    .mag[data-vol="01"] { --x: 50% !important; --y: 28% !important; }
+    .mag[data-vol="02"] { --x: 50% !important; --y: 72% !important; }
     .label { font-size: 9px; top: calc(100% + 14px); }
 }
 

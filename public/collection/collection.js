@@ -1,11 +1,10 @@
 // Volumes: hovering a magazine casts its inks onto the table; clicking one
-// lifts it to face you, opens the cover and lets the volume's own page
+// lifts it to the middle, opens the cover and lets the volume's own page
 // colour fill the screen before the volume loads.
 (() => {
     const room = document.querySelector('.room');
     const spill = document.querySelector('.spill');
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const tilt = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tilt')) || 50;
 
     // Each ink as a soft pool around the cover, plus one long streak toward
     // the viewer, as a lit colour would lie on a polished top
@@ -52,9 +51,8 @@
         const front = document.createElement('div'); front.className = 'front';
         front.append(book.querySelector('.cover').cloneNode(true));
         lift.append(inside, front);
-        // start where it lies: flat on the table, foreshortened
-        const sy = box.height / H, sx = box.width / W;
-        lift.style.transform = `perspective(1700px) rotateX(${tilt() * 0.85}deg) rotateZ(${rz}) scale(${Math.max(sx, sy * 1.2)})`;
+        // start exactly where it lies
+        lift.style.transform = `translate(0px, 0px) rotateZ(${rz}) scale(1)`;
         document.body.append(lift);
         mag.style.visibility = 'hidden';
         room.classList.add('leaving');
@@ -68,7 +66,7 @@
         const s = Math.min(innerHeight * 0.8 / H, innerWidth * 0.62 / W);
         const dx = innerWidth / 2 - (box.left + box.width / 2), dy = innerHeight / 2 - (box.top + box.height / 2);
         requestAnimationFrame(() => requestAnimationFrame(() => {
-            lift.style.transform = `translate(${dx}px, ${dy}px) perspective(2400px) rotateX(0deg) rotateZ(0deg) scale(${s})`;
+            lift.style.transform = `translate(${dx}px, ${dy}px) rotateZ(0deg) scale(${s})`;
         }));
         // the cover opens on its spine; behind it, the volume's own page
         setTimeout(() => { front.style.transform = 'perspective(2400px) rotateY(-178deg)'; }, 560);
