@@ -15,8 +15,8 @@
     const lean = MAG.lean * Math.PI / 180;
     const front = (s, ledge, k, jit) => ({ s: s + jit, d: MAG.h * Math.sin(lean) + k * (MAG.t + 0.02) / Math.cos(lean), y: ledge - 0.01 });
     const VOLS = [
-        { wall: 0, ...front(41.2, 10, 2, -0.22) },   // VOL. 01: 3 copies
-        { wall: 1, ...front(38.9, 10, 3, 0.14) },    // VOL. 02: 4 copies
+        { wall: 0, ...front(55.5, 10, 2, -0.22) },   // VOL. 01: 3 copies, out along the left wall
+        { wall: 0, ...front(28, 10, 3, 0.14) },      // VOL. 02: 4 copies, nearer the corner
     ];
     const deg = d => d * Math.PI / 180;
     const xOn = (wall, s) => (wall === 0 ? -s : s);
@@ -30,12 +30,16 @@
         t.style.transform = `translate3d(${xOn(v.wall, v.s)}vh, ${v.y - LIP + 0.3}vh, ${DEEP + 0.06}vh)`;
     });
 
-    // narrow screens: scale the stage so both volumes fit, centred between them
+    // narrow screens: scale the stage so both volumes fit (screen x -62 to
+    // -2 vh, with a margin), and pan only as far as needed to keep them in
     let k = 1, dx = 0;
+    const L = -62, R = -2;
     const fit = () => {
         const aspect = innerWidth / innerHeight;
-        k = Math.max(0.455, Math.min(1, aspect / 1.02));
-        dx = k < 1 ? -4 * k * Math.min(1, (1 - k) * 8) : 0;
+        k = Math.max(0.455, Math.min(1, aspect * 100 / (R - L + 6)));
+        const hw = 50 * aspect / k;                     // half the visible width, in stage vh
+        const c = Math.min(Math.max(0, R - hw), L + hw); // the visible centre, as near 0 as allowed
+        dx = -c * k;
         const st = document.querySelector('.stage').style;
         st.setProperty('--k', k); st.setProperty('--dx', dx);
     };

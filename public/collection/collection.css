@@ -10,8 +10,9 @@
      y = -20, 10, 40 vh, 10vh deep, with a 1.4vh lip; magazines 20 × 26vh,
      0.55vh thick, leaning back 12°. Sun toward (-0.25, -0.65, 0.85),
      normalised, y down: from the upper left, in front.
-   On a narrow screen collection.js scales the whole stage down (--k) and
-   shifts it (--dx) so both volumes are in view. */
+   Both volumes stand on the left wall's middle ledge; the right wall is
+   left to the sun. On a narrow screen collection.js scales the whole stage
+   down (--k) and shifts it (--dx) so both volumes are in view. */
 
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; }
