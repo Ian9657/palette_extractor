@@ -6,7 +6,7 @@
 // a sample click to the palette filed and to the proof developed.
 const { chromium } = require('playwright');
 
-const URL = process.argv[2] || 'https://palette.etarc.net/';
+const URL = process.argv[2] || 'https://palette.etarc.net/vol/02/';
 const PROFILES = [
     ['desktop', 1, null],
     ['mid phone', 4, { latency: 150, downloadThroughput: 1.6e6 / 8 * 9, uploadThroughput: 750e3 / 8 }],

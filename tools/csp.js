@@ -27,7 +27,7 @@ async function run(browser, base, problems) {
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    const response = await page.goto(base);
+    const response = await page.goto(new URL('vol/02/', base).href);
     if (!response.headers()['content-security-policy']) problems.push('no Content-Security-Policy header');
 
     const filed = () => until(page, () => document.getElementById('acc-status').textContent === 'FILED' && !isExtracting, 'filed');

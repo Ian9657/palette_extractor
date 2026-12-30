@@ -16,7 +16,7 @@ const ROOT = path.join(__dirname, '..');
 const SAMPLE = 'NEON CITY', SAMPLE_FILE = 'public/samples/neon-city.jpg';
 
 async function deposit(page, url) {
-    await page.goto(url);
+    await page.goto(url + 'vol/02/');
     await page.waitForFunction(() => !document.documentElement.classList.contains('booting'), null, { timeout: 60000 });
     await page.click(`.sample[data-name="${SAMPLE}"]`);
     await page.waitForFunction(() => document.getElementById('acc-status').textContent === 'FILED' && !isExtracting, null, { timeout: 120000 });

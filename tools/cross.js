@@ -69,7 +69,7 @@ const readHuge = b64 => {
         if (!hugeBytes) hugeBytes = await page.evaluate(makeHuge);
         huge[name] = await page.evaluate(readHuge, hugeBytes);
 
-        await page.goto(server.url);
+        await page.goto(server.url + 'vol/02/');
         pages[name] = {};
         for (const sample of SAMPLES) {
             await page.click(`.sample[data-name="${sample}"]`);

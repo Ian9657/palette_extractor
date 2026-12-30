@@ -33,7 +33,7 @@ const SETS = [
             await (target === page ? page.screenshot({ path: file, fullPage: full }) : target.screenshot({ path: file }));
             made.push(file);
         };
-        await page.goto(base, { waitUntil: 'networkidle' });
+        await page.goto(new URL('vol/02/', base).href, { waitUntil: 'networkidle' });
         // fonts, and the sample thumbnails (CSS backgrounds, which networkidle can miss)
         await page.evaluate(() => Promise.all([document.fonts.ready, ...[...document.querySelectorAll('.sample')].map(b => {
             const i = new Image(); i.src = b.dataset.thumb; return i.decode().catch(() => {});

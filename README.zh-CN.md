@@ -161,20 +161,23 @@ npm run serve     # 输出本地地址：网站，以及 /regression/gallery.htm
 
 ```text
 public/     部署的网站，其他文件都不发布
-  index.html  _headers  icon.svg  apple-touch-icon.png  og-image.png
+  index.html  书架：首页，陈列两期（collection/：它的 css、js 和烘焙图）
+  vol/01/     VOL. 01（2026 年 4 月），自成一体
+  vol/02/     VOL. 02（2026 年 12 月）：index.html；资源就是下面这些根目录
+  _headers  icon.svg  apple-touch-icon.png  og-image.png
   css/        style.css、register.css、edition.css
   js/         color.js        取色引擎与 Worker 启动
               decode.js       JPEG 解码器、面积缩小、校验和
               main.js         页面状态、取色调用、历史、导出
               proof.js        04 打样取景与绘制
               proof-worker.js 04 像素计算（Worker）
-              edition.js、register.js、pagefx.js、fx.js、follow.js   Signal Edition 版式与动效
+              edition.js、register.js、pagefx.js、fx.js、follow.js   VOL. 02 版式与动效
               previews.js、samples.js、cover.js、ntc.js
   fonts/      自托管 woff2 + fonts.css + OFL.txt
   samples/    6 张示例图（1920 px）+ thumbs/（256 px）
 regression/ 图库页面和脚本、15 张回归图、list.js（不部署）
 test/       node --test 测试、fixtures/、records.json
-tools/      Playwright 工具（edge、perf、shots、compare）+ 静态服务器
+tools/      Playwright 工具（edge、perf、shots、compare）+ 静态服务器；collection-bake/ 渲染书架
 docs/       DESIGN.md（颜色变量、网格、字体、动效规则）与 README 图片
 wrangler.jsonc  部署配置：只发布 public/
 ```

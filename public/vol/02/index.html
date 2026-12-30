@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Palette Extractor | Signal Edition</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+    <!-- Link previews (WeChat, Discord, X, Slack…) -->
+    <meta name="description" content="Drop in an image and get a filed record of its colours: 3–8 roles chosen by saliency, coverage and diversity, checked for contrast and colour blindness, exportable as CSS, Tailwind and Figma tokens.">
+    <meta name="theme-color" content="#111927">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Palette Extractor">
+    <meta property="og:title" content="Palette Extractor — Signal Edition">
+    <meta property="og:description" content="Drop in an image and get a filed record of its colours: 3–8 roles chosen by saliency, coverage and diversity, checked for contrast and colour blindness, exportable as CSS, Tailwind and Figma tokens.">
+    <meta property="og:url" content="https://palette.etarc.net/vol/02/">
+    <meta property="og:image" content="https://palette.etarc.net/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="The Palette Extractor nameplate over a night street photo and its five extracted colours">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Palette Extractor — Signal Edition">
+    <meta name="twitter:description" content="Drop in an image, get a filed record of its colours: roles, contrast checks and design tokens.">
+    <meta name="twitter:image" content="https://palette.etarc.net/og-image.png">
+    <!-- Press run on load (pagefx.js): hide the sheet's contents before first paint; failsafe reveal -->
+    <script>
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            document.documentElement.classList.add('booting');
+            setTimeout(() => document.documentElement.classList.remove('booting'), 2500);
+        }
+    </script>
+    <!-- Fonts are self-hosted (fonts/fonts.css); the nameplate's and the mast line's faces are fetched at once -->
+    <link rel="preload" href="/fonts/chakra-petch-latin-700.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/fonts/ibm-plex-mono-latin-400.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/fonts/fonts.css">
+    <link rel="stylesheet" href="/css/style.css">
+    <link rel="stylesheet" href="/css/register.css">
+    <link rel="stylesheet" href="/css/edition.css">
+</head>
+<body>
+    <div class="object" id="object">
+    <div class="plates" aria-hidden="true">
+        <div class="plate"></div><div class="plate"></div><div class="plate"></div><div class="plate"></div><div class="plate"></div>
+    </div>
+    <div class="grid-layout sheet">
+        <!-- Press marks: registration targets at the corners, specimen strip in the right margin -->
+        <div class="press-marks" aria-hidden="true">
+            <span class="reg-mark tl"></span><span class="reg-mark tr"></span>
+            <span class="reg-mark bl"></span><span class="reg-mark br"></span>
+            <div id="specimen-strip" class="specimen-strip" hidden>
+                <div id="specimen-strip-chips" class="specimen-strip-chips"></div>
+                <span id="specimen-strip-label" class="specimen-strip-label mono-text"></span>
+            </div>
+        </div>
+
+        <!-- Masthead -->
+        <header class="masthead">
+            <div class="mast-line mono-text">
+                <span>VOL. 02 — SIGNAL EDITION</span>
+                <span>ISSUE <span id="reg-total">000</span></span>
+                <span class="mast-end">
+                    <span id="mast-date">—</span>
+                </span>
+            </div>
+            <div class="nameplate">
+                <h1 class="nameplate-title">PALETTE</h1>
+                <div class="nameplate-side">
+                    <span class="nameplate-sub">EXTRACTOR</span>
+                    <span class="nameplate-tag mono-text">A REGISTER OF COLOUR</span>
+                </div>
+            </div>
+            <div class="mast-rule"></div>
+        </header>
+
+        <main class="register">
+            <!-- 01 Intake: the deposited image and its record -->
+            <section class="entry entry-intake" id="entry-intake">
+                <div class="entry-margin">
+                    <span class="entry-no">01</span>
+                    <span class="entry-label">Intake</span>
+                    <p class="entry-cap mono-text"><b>FIG. 1</b> <span id="fig1-cap">The object, as received. Drop, paste or click to deposit an image.</span></p>
+                </div>
+                <div class="entry-body feature">
+                    <figure class="fig fig-source">
+                        <div id="drop-zone" class="drop-zone" role="button" tabindex="0" aria-label="Upload an image to extract palette" aria-description="Drag and drop an image here or press Enter to select a file">
+                            <div class="crop-mark top-left"></div>
+                            <div class="crop-mark top-right"></div>
+                            <div class="crop-mark bottom-left"></div>
+                            <div class="crop-mark bottom-right"></div>
+                            <div id="drop-content" class="drop-content">
+                                <div class="upload-graphic">
+                                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
+                                </div>
+                                <span class="drop-text">CHOOSE IMAGE</span>
+                                <span class="drop-sub">DROP · PASTE · CLICK — JPG / PNG / WEBP</span>
+                            </div>
+                            <input type="file" id="file-input" accept="image/*" class="sr-only" tabindex="-1">
+                            <img id="fig-original" class="fig-original" alt="">
+                            <canvas id="preview-canvas"></canvas>
+                            <div id="fig-scan" class="fig-scan" aria-hidden="true"><span id="fig-scan-label"></span></div>
+                            <div id="fig-lens" class="fig-lens" aria-hidden="true">
+                                <span class="lens-glass"></span>
+                                <span class="lens-brackets"></span>
+                                <span class="lens-cross"></span>
+                                <span class="lens-tag"><i id="fig-lens-chip" class="lens-chip"></i><span id="fig-lens-readout" class="fig-lens-readout"></span></span>
+                            </div>
+                            <div id="loading-overlay" class="loading-overlay" style="display: none;">
+                                <span class="loading-text">SCANNING...</span>
+                            </div>
+                        </div>
+                        <div class="settings-bar">
+                            <label for="k-slider" class="mono-text">COLOURS: <span id="k-value">5</span></label>
+                            <input type="range" id="k-slider" min="3" max="8" value="5">
+                            <button id="btn-reroll" class="btn-export" title="Same colour count, a different pick: re-runs clustering with the next seed">↻ REROLL</button>
+                        </div>
+                        <p class="reroll-note mono-text" id="reroll-note">REROLL: PICK 5 COLOURS AGAIN · RUN 1 → 2</p>
+                        <!-- Sample objects: Unsplash photographs (via Lorem Picsum, id in data-id). samples.js -->
+                        <div class="samples" id="samples">
+                            <span class="samples-label mono-text">SAMPLES</span>
+                            <div class="samples-row">
+                                <button type="button" class="sample" data-src="/samples/neon-city.jpg" data-thumb="/samples/thumbs/neon-city.jpg" data-id="274" data-name="NEON CITY"></button>
+                                <button type="button" class="sample" data-src="/samples/concert.jpg" data-thumb="/samples/thumbs/concert.jpg" data-id="452" data-name="CONCERT"></button>
+                                <button type="button" class="sample" data-src="/samples/garage.jpg" data-thumb="/samples/thumbs/garage.jpg" data-id="133" data-name="GARAGE"></button>
+                                <button type="button" class="sample" data-src="/samples/dog.jpg" data-thumb="/samples/thumbs/dog.jpg" data-id="237" data-name="DOG"></button>
+                                <button type="button" class="sample" data-src="/samples/blossom.jpg" data-thumb="/samples/thumbs/blossom.jpg" data-id="82" data-name="BLOSSOM"></button>
+                                <button type="button" class="sample" data-src="/samples/jellyfish.jpg" data-thumb="/samples/thumbs/jellyfish.jpg" data-id="1069" data-name="JELLYFISH"></button>
+                            </div>
+                        </div>
+                    </figure>
+                    <div class="feature-text">
+                        <span class="kicker mono-text" id="feature-kicker">SCAN — AWAITING IMAGE</span>
+                        <div class="headline-rule" id="headline-rule"></div>
+                        <h2 class="headline" id="feature-headline">Nothing filed yet</h2>
+                        <p class="standfirst" id="feature-standfirst">Deposit an image. It will be catalogued, measured and filed in the pages that follow.</p>
+
+                        <div class="accession-card spec mono-text">
+                            <div class="accession-head">
+                                <span>SCAN RECORD</span>
+                                <span id="acc-status" class="accession-status">AWAITING DEPOSIT</span>
+                            </div>
+                            <dl class="accession-fields" id="accession-fields">
+                                <dt>FILE NO.</dt>   <dd id="acc-no">—</dd>
+                                <dt class="rec-extra">RECEIVED</dt>   <dd class="rec-extra" id="acc-date">—</dd>
+                                <dt>SOURCE</dt>     <dd id="acc-source">—</dd>
+                                <dt class="rec-extra">DIMENSIONS</dt> <dd class="rec-extra" id="acc-dims">—</dd>
+                                <dt class="rec-extra">CHECKSUM</dt>   <dd class="rec-extra" id="acc-check">—</dd>
+                                <dt class="rec-extra">COLOURS</dt>    <dd class="rec-extra" id="acc-medium">—</dd>
+                                <dt>CORRECTIONS</dt>  <dd id="acc-condition">—</dd>
+                                <dt class="rec-extra">THUMBNAIL</dt>  <dd class="rec-extra" id="acc-thumb">—</dd>
+                            </dl>
+                            <button type="button" class="record-more" id="record-more" aria-expanded="false" aria-controls="accession-fields">FULL RECORD ▾</button>
+                        </div>
+
+                    </div>
+                </div>
+            </section>
+
+            <section class="entry pending">
+                <div class="entry-margin">
+                    <span class="entry-no">02</span>
+                    <span class="entry-label">Specimen</span>
+                    <p class="entry-cap mono-text"><b>FIG. 2</b> The colours, in the order of their roles. Click a swatch to copy it; ⇄ trades two roles.</p>
+                </div>
+                <div class="entry-body">
+                    <div class="section-header">
+                        <h2>COLOUR BAR</h2>
+                        <div class="export-actions">
+                            <button id="btn-star-current" class="btn-export">☆ STAR</button>
+                            <button id="btn-export-image" class="btn-export btn-primary">SAVE COVER</button>
+                            <details class="export-menu" id="export-menu">
+                                <summary class="btn-export">EXPORT ▾</summary>
+                                <div class="export-menu-list">
+                                    <button id="btn-copy-link" class="btn-export" title="Copy a link that reopens this palette">COPY LINK</button>
+                                    <button id="btn-copy-css" class="btn-export" title="Copy the extracted colours as one :root block">COPY CSS</button>
+                                    <button id="btn-export-css" class="btn-export" title="theme.css: light and dark sets, hex plus oklch()">CSS FILE</button>
+                                    <button id="btn-export-tailwind" class="btn-export">TAILWIND CONFIG</button>
+                                    <button id="btn-export-figma" class="btn-export">FIGMA TOKENS</button>
+                                </div>
+                            </details>
+                        </div>
+                    </div>
+                    <div id="palette-container" class="palette"></div>
+                    <div id="palette-notes" class="palette-notes mono-text" hidden></div>
+                </div>
+            </section>
+
+            <section class="entry pending">
+                <div class="entry-margin">
+                    <span class="entry-no">03</span>
+                    <span class="entry-label">Relations</span>
+                    <p class="entry-cap mono-text"><b>FIG. 3</b> Every pair, measured against each other. Below, the same colours seen with three kinds of colour blindness.</p>
+                </div>
+                <div class="entry-body">
+                    <div class="section-header">
+                        <h2>CONTRAST MATRIX</h2>
+                        <button id="btn-contrast-model" class="btn-export" title="Switch between WCAG 2.1 ratio and APCA lightness contrast">WCAG 2.1 ⇄</button>
+                    </div>
+                    <div id="a11y-matrix" class="a11y-matrix"></div>
+                    <div id="cvd-panel" class="cvd-panel mono-text"></div>
+                </div>
+            </section>
+
+            <section class="entry pending">
+                <div class="entry-margin">
+                    <span class="entry-no">04</span>
+                    <span class="entry-label">Proof</span>
+                    <p class="entry-cap mono-text"><b>FIG. 4</b> The photo reprinted in its own colours. Take it apart: one film per colour.</p>
+                </div>
+                <div class="entry-body">
+                    <div class="section-header">
+                        <h2>PRINT PROOF</h2>
+                        <button id="btn-invert" class="btn-export" aria-pressed="false">◐ INVERT PROOF</button>
+                    </div>
+                    <!-- Proof: the photo re-rendered as one anime cel in the palette's inks,
+                         separated into one plate per ink plus K. Drag or EJECT to take it apart; press again to seat it. proof.js. -->
+                    <div class="proof-screen" id="proof-screen">
+                        <div class="proof-stage" id="proof-stage" role="slider" tabindex="0" aria-label="Proof: no image yet" aria-description="Drag, or use the arrow keys, to separate the plates. Enter seats or ejects them all." aria-valuemin="0" aria-valuemax="6" aria-valuenow="0" aria-valuetext="Seated">
+                            <div class="proof-rig" id="proof-rig"></div>
+                            <span class="proof-empty-tag mono-text" id="proof-empty-tag"></span>
+                        </div>
+                        <div class="proof-controls mono-text">
+                            <button type="button" class="btn-export" id="proof-eject" aria-pressed="false">EJECT PLATES</button>
+                            <span class="proof-hint">CLICK OR DRAG THE FRAME</span>
+                        </div>
+                        <div class="proof-meta proof-film-meta mono-text"></div>
+                    </div>
+                    <details class="record-archive" id="record-archive">
+                        <summary class="section-header">
+                            <h2>ARCHIVE</h2>
+                            <span class="archive-toggle mono-text"></span>
+                        </summary>
+                    <div id="history-container" class="history-container"></div>
+                    <p id="thumb-note" class="thumb-note mono-text"></p>
+
+                    <div id="favorites-block" class="favorites-block">
+                        <div class="section-header">
+                            <h2>FAVOURITES</h2>
+                        </div>
+                        <div id="favorites-container" class="history-container favorites-wrap"></div>
+                        <p class="favorites-empty mono-text">FAVOURITES — none yet. ☆ STAR a palette to keep it here, beyond the last eight.</p>
+                    </div>
+                    </details>
+                </div>
+            </section>
+        </main>
+
+        <footer class="colophon mono-text">
+            <span class="colophon-label">COLOPHON</span>
+            <span class="colophon-text">Set in Chakra Petch, Space Grotesk and IBM Plex Mono. Colours clustered in OKLab, named by Name that Color. Sample photographs from Unsplash. Images are read in your browser and never uploaded.</span>
+        </footer>
+    </div>
+    </div>
+    <!-- RGB channel split used by fx.js on screen-side objects -->
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+        <filter id="rgb-split" x="-5%" y="0" width="110%" height="100%" color-interpolation-filters="sRGB">
+            <feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r"/>
+            <feOffset in="r" dx="-5" result="r2"/>
+            <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g"/>
+            <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="b"/>
+            <feOffset in="b" dx="5" result="b2"/>
+            <feBlend in="r2" in2="g" mode="screen" result="rg"/>
+            <feBlend in="rg" in2="b2" mode="screen"/>
+        </filter>
+    </svg>
+
+    <!-- Floating previews (desktop only): source thumbnails over the archive, type specimens over the matrix -->
+    <div id="archive-preview" class="float-preview" aria-hidden="true">
+        <div class="fp-window"><div id="archive-track" class="fp-track"></div></div>
+        <div id="archive-caption" class="fp-caption mono-text"></div>
+    </div>
+    <div id="specimen-preview" class="float-preview float-specimen" aria-hidden="true">
+        <div id="specimen-sheet" class="fs-sheet">
+            <span class="fs-big">Aa</span>
+            <span class="fs-body">Colour set on colour, at reading size.</span>
+            <span class="fs-small">The quick brown fox jumps over the lazy dog — 0123456789</span>
+        </div>
+        <div id="specimen-caption" class="fp-caption mono-text"></div>
+    </div>
+
+    <script src="/js/ntc.js"></script>
+    <script src="/js/color.js"></script>
+    <script src="/js/decode.js"></script>
+    <script src="/js/main.js"></script>
+    <script src="/js/register.js"></script>
+    <script src="/js/follow.js"></script>
+    <script src="/js/fx.js"></script>
+    <script src="/js/edition.js"></script>
+    <script src="/js/previews.js"></script>
+    <script src="/js/cover.js"></script>
+    <script src="/js/proof.js"></script>
+    <script src="/js/pagefx.js"></script>
+    <script src="/js/samples.js"></script>
+</body>
+</html>

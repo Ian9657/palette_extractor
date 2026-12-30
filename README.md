@@ -161,20 +161,23 @@ npm run serve     # prints the local URLs: the site, and /regression/gallery.htm
 
 ```text
 public/     the deployed site, nothing else is published
-  index.html  _headers  icon.svg  apple-touch-icon.png  og-image.png
+  index.html  the shelf: home page, both volumes (collection/: its css, js, baked images)
+  vol/01/     VOL. 01 (April 2026), self-contained
+  vol/02/     VOL. 02 (December 2026): index.html; its assets are the root folders below
+  _headers  icon.svg  apple-touch-icon.png  og-image.png
   css/        style.css, register.css, edition.css
   js/         color.js        colour engine, worker bootstrap
               decode.js       JPEG decoder, area downscale, checksum
               main.js         page state, extraction calls, history, exports
               proof.js        04 proof framing and drawing
               proof-worker.js 04 pixel work (Worker)
-              edition.js, register.js, pagefx.js, fx.js, follow.js   Signal Edition layout and motion
+              edition.js, register.js, pagefx.js, fx.js, follow.js   VOL. 02 layout and motion
               previews.js, samples.js, cover.js, ntc.js
   fonts/      self-hosted woff2 + fonts.css + OFL.txt
   samples/    6 sample photos (1920 px) + thumbs/ (256 px)
 regression/ gallery page + script, 15 images, list.js (not deployed)
 test/       node --test suites, fixtures/, records.json
-tools/      Playwright tools (edge, perf, shots, compare) + static server
+tools/      Playwright tools (edge, perf, shots, compare) + static server; collection-bake/ renders the shelf
 docs/       DESIGN.md (tokens, grid, type, motion rules) and README images
 wrangler.jsonc  deploy config: publishes public/ only
 ```

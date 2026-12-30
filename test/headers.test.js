@@ -6,7 +6,7 @@ const path = require('node:path');
 
 const root = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(root, f), 'utf8');
-const INDEX = 'public/index.html';
+const INDEX = 'public/vol/02/index.html';
 const csp = read('public/_headers').match(/Content-Security-Policy: (.+)/)[1];
 
 // The policy names the one inline script by hash, so editing it without

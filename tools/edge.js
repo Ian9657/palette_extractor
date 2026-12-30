@@ -120,7 +120,7 @@ const BROKEN_STORAGE = {
             const page = await ctx.newPage();
             const errors = [];
             page.on('pageerror', e => errors.push(e.message));
-            await page.goto(server.url);
+            await page.goto(server.url + 'vol/02/');
             await page.click('.sample');
             const filed = await page.waitForFunction(() => document.getElementById('acc-status').textContent === 'FILED', null, { timeout: 30000 }).then(() => true, () => false);
             const ok = filed && !errors.length;
