@@ -750,3 +750,8 @@ h2 { font-size: 2rem; letter-spacing: -0.02em; }
 .cvd-strip > div { flex: 1; }
 .cvd-warning { margin-top: 0.5rem; color: #c0392b; }
 .cvd-ok { margin-top: 0.5rem; opacity: 0.6; }
+
+/* the way back to the shelf: quiet until pointed at */
+.shelf-line { margin-top: 0.5rem; color: color-mix(in srgb, var(--text-color) 50%, transparent); }
+.shelf-link { color: inherit; text-decoration: none; border-bottom: 1px solid transparent; transition: color 0.2s, border-color 0.2s; }
+.shelf-link:hover, .shelf-link:focus-visible { color: var(--text-color); border-bottom-color: var(--accent-color); outline: none; }

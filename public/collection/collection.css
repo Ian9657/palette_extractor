@@ -48,8 +48,7 @@ body.reading .veil { opacity: 0.38; }
 .vol {
     position: absolute; left: -10vh; top: -26vh; width: 20vh; height: 26vh;
     display: block; transform-style: preserve-3d; transform-origin: 50% 100%;
-    transition: transform 0.95s cubic-bezier(0.45, 0, 0.2, 1);
-    outline: none; -webkit-tap-highlight-color: transparent;
+    outline: none;     /* its flights are drawn by collection.js, frame by frame */ -webkit-tap-highlight-color: transparent;
 }
 .vol > span, .lift > span { position: absolute; display: block; }
 .lift {
@@ -139,6 +138,12 @@ body.reading .mark { opacity: 0; }
 .fade { position: fixed; inset: 0; background: #F6F4EF; opacity: 0; pointer-events: none; transition: opacity 0.35s ease; z-index: 9; }
 body.leaving .fade { opacity: 1; }
 
+/* coming back: white until the copy is in your hands; then it is put back */
+html.returning .fade { opacity: 1; transition: none; }
+body.snap .vol, body.snap .lift, body.snap .cover, body.snap .cover::before, body.snap .cover::after,
+body.snap .veil, body.snap .fade, body.snap .tag, body.snap .mark, body.snap .shade { transition: none !important; }
+.vol.homing .lift { opacity: 1; transition: transform 0.45s cubic-bezier(0.3, 0.7, 0.3, 1), opacity 0s; }
+
 @media (prefers-reduced-motion: reduce) {
-    .vol, .lift, .cover, .veil, .shade { transition: none !important; }
+    .lift, .cover, .veil, .shade { transition: none !important; }
 }

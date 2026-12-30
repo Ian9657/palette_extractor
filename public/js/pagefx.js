@@ -48,7 +48,7 @@
         });
         at(620, () => {
             stage('boot-mast');
-            ['.mast-line > :first-child', '#reg-total', '#mast-date']
+            ['.mast-no', '#reg-total', '#mast-date']
                 .forEach(sel => decodeIn(document.querySelector(sel)));
         });
         at(880, () => {

@@ -1,7 +1,8 @@
 // Volumes: places the front copy of each volume and its shelf tag in the 3D
 // layer, exactly where room.webp shows them, and draws a copy out when it is
 // chosen: forward off the stack, into the middle of the view, facing you,
-// then the cover opens and the volume loads.
+// then the cover opens and the volume loads. Coming back, the copy is in
+// your hands as the page comes up and goes back onto its stack.
 //
 // The numbers are tools/collection-bake/scene.json's (vh): change them
 // together. Walls: rotateY in CSS; the left wall's x runs toward the corner,
@@ -18,12 +19,30 @@
         { wall: 0, ...front(55.5, 10, 2, -0.22) },   // VOL. 01: 3 copies, out along the left wall
         { wall: 0, ...front(28, 10, 3, 0.14) },      // VOL. 02: 4 copies, nearer the corner
     ];
-    const deg = d => d * Math.PI / 180;
+    const rad = d => d * Math.PI / 180;
     const xOn = (wall, s) => (wall === 0 ? -s : s);
-    const rest = v => `translate3d(${xOn(v.wall, v.s)}vh, ${v.y}vh, ${v.d}vh) rotateY(0deg) rotateX(${MAG.lean}deg) translateZ(${MAG.t}vh)`;
+
+    // A copy's pose, in what the eye sees: where its bottom centre is on the
+    // screen (Sx, Sy, stage vh from the middle), how much nearness enlarges
+    // it (f = P / (P - z)), its turn and its lean. Moving between poses in
+    // these terms draws a straight, even path on the screen; moving in 3D
+    // terms would swing it low as it nears the eye.
+    const toLocal = (wall, p) => {                 // pose → the copy's transform on its wall
+        const z = P - P / p.f, x = p.Sx / p.f, y = OY + (p.Sy - OY) / p.f;
+        const a = rad(WALL[wall]), vx = x - CX, vz = z - CZ;
+        const lx = vx * Math.cos(a) - vz * Math.sin(a), lz = vx * Math.sin(a) + vz * Math.cos(a);
+        return `translate3d(${lx}vh, ${y}vh, ${lz}vh) rotateY(${p.ry - WALL[wall]}deg) rotateX(${p.rx}deg) translateZ(${MAG.t}vh)`;
+    };
+    const restPose = v => {                         // on the shelf
+        const a = rad(WALL[v.wall]), xl = xOn(v.wall, v.s);
+        const x = CX + xl * Math.cos(a) + v.d * Math.sin(a), z = CZ - xl * Math.sin(a) + v.d * Math.cos(a);
+        const f = P / (P - z);
+        return { Sx: x * f, Sy: OY + (v.y - OY) * f, f, ry: WALL[v.wall], rx: MAG.lean };
+    };
 
     const vols = [...document.querySelectorAll('.vol')];
-    vols.forEach(a => { a.style.transform = rest(VOLS[+a.dataset.vol]); });
+    const atRest = a => { const v = VOLS[+a.dataset.vol]; a.style.transform = toLocal(v.wall, restPose(v)); };
+    vols.forEach(atRest);
     document.querySelectorAll('.tag').forEach(t => {
         const v = VOLS[+t.dataset.vol];
         // on the lip's face, its top a little above the lip, hanging below it
@@ -49,45 +68,82 @@
     fit(); addEventListener('resize', fit);
 
     // in your hands: the middle of the view, facing you, about two thirds of
-    // its height (or of what the width allows), at the depth that makes it so
-    const hands = v => {
-        const vh = innerHeight / 100;
-        const want = Math.min(0.64 * innerHeight, 0.78 * innerWidth * MAG.h / MAG.w) / (k * vh);   // in stage vh
-        const f = want / MAG.h, z = P - P / f;
-        const xc = -dx / k / f;                         // under the middle of the screen
-        const yb = OY - OY / f + MAG.h / 2;             // its bottom, the middle at the eye's line through the centre
-        const vx = xc - CX, vy = yb, vz = z - CZ;
-        const a = deg(WALL[v.wall]);
-        const lx = vx * Math.cos(a) - vz * Math.sin(a), lz = vx * Math.sin(a) + vz * Math.cos(a);
-        return `translate3d(${lx}vh, ${vy}vh, ${lz}vh) rotateY(${-WALL[v.wall]}deg) rotateX(0deg) translateZ(${MAG.t}vh)`;
+    // its height (or of what the width allows)
+    const handsPose = () => {
+        const want = Math.min(0.64 * innerHeight, 0.78 * innerWidth * MAG.h / MAG.w) / (k * innerHeight / 100);
+        const f = want / MAG.h;
+        return { Sx: -dx / k, Sy: MAG.h * f / 2, f, ry: 0, rx: 0 };
     };
 
+    // between two poses, eased, along a shallow arc upward
+    const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    const fly = (a, from, to, ms) => new Promise(done => {
+        const wall = VOLS[+a.dataset.vol].wall, t0 = performance.now();
+        const lerp = (p, q, e) => p + (q - p) * e;
+        const step = now => {
+            const t = Math.min(1, (now - t0) / ms), e = ease(t);
+            const p = {
+                Sx: lerp(from.Sx, to.Sx, e), Sy: lerp(from.Sy, to.Sy, e) - Math.sin(Math.PI * e) * 4,
+                f: lerp(from.f, to.f, e), ry: lerp(from.ry, to.ry, e), rx: lerp(from.rx, to.rx, e),
+            };
+            a.style.transform = toLocal(wall, p);
+            if (t < 1) requestAnimationFrame(step); else done();
+        };
+        requestAnimationFrame(step);
+    });
+
+    const body = document.body;
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const wait = ms => new Promise(r => setTimeout(r, ms));
     let busy = false;
-    vols.forEach(a => a.addEventListener('click', e => {
+    vols.forEach(a => a.addEventListener('click', async e => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;   // new tab: let it
         e.preventDefault();
         if (busy) return;
         busy = true;
         const v = VOLS[+a.dataset.vol], go = () => { location.href = a.getAttribute('href'); };
-        if (reduce) { document.body.classList.add('leaving'); setTimeout(go, 200); return; }
+        try { sessionStorage.setItem('shelf.out', JSON.stringify({ vol: +a.dataset.vol, t: Date.now() })); } catch {}
+        if (reduce) { body.classList.add('leaving'); setTimeout(go, 200); return; }
         a.classList.add('go');
-        document.body.classList.add('reading');
+        body.classList.add('reading');
         a.style.zIndex = 3;
-        // off the stack first (the hover pose, if it was not already), then out
-        requestAnimationFrame(() => {
-            a.style.transform = hands(v);
-            setTimeout(() => a.classList.add('open'), 1000);
-            setTimeout(() => document.body.classList.add('leaving'), 1550);
-            setTimeout(go, 1900);
-        });
+        await fly(a, restPose(v), handsPose(), 950);
+        a.classList.add('open');
+        await wait(550);
+        body.classList.add('leaving');
+        await wait(350);
+        go();
     }));
 
-    // back from a volume (page restored from the cache): put everything back
-    addEventListener('pageshow', e => {
-        if (!e.persisted) return;
+    // back from a volume (by its SHELF link or the browser's back button): the
+    // copy you took is in your hands, closed, as the page comes up; it goes
+    // back onto the stack and the room comes up again. Once: the note left
+    // on the way out is used up.
+    const returning = async () => {
+        let out = null;
+        try { out = JSON.parse(sessionStorage.getItem('shelf.out')); sessionStorage.removeItem('shelf.out'); } catch {}
+        document.documentElement.classList.remove('returning');
         busy = false;
-        document.body.classList.remove('reading', 'leaving');
-        vols.forEach(a => { a.classList.remove('go', 'open'); a.style.zIndex = ''; a.style.transform = rest(VOLS[+a.dataset.vol]); });
-    });
+        vols.forEach(a => { a.classList.remove('go', 'open', 'homing'); a.style.zIndex = ''; atRest(a); });
+        body.classList.remove('reading', 'leaving');
+        if (!out || Date.now() - out.t > 3 * 3600e3 || reduce) return;
+        const a = vols.find(x => +x.dataset.vol === out.vol);
+        if (!a) return;
+        const v = VOLS[out.vol];
+        busy = true;
+        body.classList.add('snap', 'reading', 'leaving');      // in place at once: white, then the room
+        a.classList.add('go'); a.style.zIndex = 3; a.style.transform = toLocal(v.wall, handsPose());
+        void a.offsetWidth;
+        body.classList.remove('snap');
+        await new Promise(requestAnimationFrame);
+        body.classList.remove('leaving');
+        await wait(500);
+        a.classList.add('homing'); a.classList.remove('go');      // the shelf's light comes back onto it
+        body.classList.remove('reading');
+        await fly(a, handsPose(), restPose(v), 950);
+        a.classList.remove('homing'); a.style.zIndex = '';
+        busy = false;
+    };
+    returning();
+    addEventListener('pageshow', e => { if (e.persisted) returning(); });
 })();
