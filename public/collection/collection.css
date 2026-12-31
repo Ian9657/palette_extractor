@@ -73,79 +73,61 @@ body.diving .veil { background: var(--tone); opacity: 1; transition: opacity 0.5
 .vol[data-vol="1"] { --tone: #080D18; }
 
 .inside, .back { inset: 0; backface-visibility: hidden; }
-/* the cover: a chain of strips (built by collection.js), each hinged on the
-   one before, so the board bends like paper as it turns. Every strip shows
-   its own slice of the printed face (--i: its place; --w: 20vh / 12) */
-@property --gp { syntax: '<number>'; inherits: true; initial-value: 1; }
-.vol { --gp: 1; --w: 1.66667vh; transition: --gp 0.6s ease; }
+
+/* the cover: the printed face in the page (.whole), one continuous texture,
+   whenever it is flat; while it bends, collection.js hides it and draws the
+   cover with WebGL on .paper instead (one mesh, one texture: no strips, no
+   seams). The face seen large is drawn at 3x and scaled down, so the cover's
+   type and fine lines keep their resolution in your hands. */
 .cover { inset: 0; transform-style: preserve-3d; }
-.s {
-    position: absolute; left: 0; top: 0; width: calc(var(--w) + 0.06vh); height: 100%;   /* a hair over its width: no seams */
-    transform-origin: 0 50%; transform-style: preserve-3d;
-    transition: transform 0.45s cubic-bezier(0.3, 0.7, 0.3, 1);
-}
-.s .s { left: var(--w); }
-.s[data-i="11"] { width: var(--w); }
-.vol.flipping .s { transition: none; }
-/* each face its own 3D layer (no overflow clip), so the 3x face inside it is drawn at 3x */
-.f, .b { position: absolute; inset: 0; transform-style: preserve-3d; }
-.f, .b, .f::before, .f::after, .d { backface-visibility: hidden; }
-.f {
-    background-color: #E9E5DE; background-image: var(--face);
-    background-size: 20vh 100%; background-position: calc(var(--i) * -1 * var(--w)) 0;
-    background-blend-mode: var(--blend, normal);
-}
-.b {                   /* the cover's inside, seen once it swings open */
-    transform: rotateY(180deg) translateZ(0.01vh); background: #ECE8E1;
-}
-.s[data-i="0"] > .b { background: linear-gradient(270deg, rgb(0 0 0 / 0.25), transparent), #ECE8E1; }
-.d { position: absolute; left: 0; top: 0; bottom: 0; width: var(--w); background: #1D1812; opacity: 0; }
-.b > .d { width: auto; right: 0; }   /* the back is one plain colour: shaded edge to edge, overlap and all */   /* shading as a strip turns from the light */
-.f::before, .f::after { content: ''; position: absolute; inset: 0; pointer-events: none; }
-.f::before {           /* the shelf's light on it fades to an even light in your hands */
-    background: var(--even) calc(var(--i) * -1 * var(--w)) 0 / 20vh 100%;
-    opacity: 0; transition: opacity 0.5s ease;
-}
-.f::after {            /* a glint on the coated stock as it tilts toward you */
-    right: auto; width: var(--w);   /* translucent: kept off the strips' overlap */
-    background: linear-gradient(115deg, transparent 30%, rgba(255, 252, 245, 0.55) 48%, transparent 62%);
-    background-size: 50vh 100%; background-position: calc(var(--gp) * -30vh - var(--i) * var(--w)) 0;
-    opacity: 0; transition: opacity 0.4s ease;
-}
+.whole { position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 0 50%; }
+.vol.gl .whole { visibility: hidden; }
+.paper { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; }
+
 /* --face: as the shelf's light falls on it; --even: in your hands */
 .vol { --even: linear-gradient(170deg, #F1EEE8, #E6E1D9); }
 .vol[data-vol="0"] { --face: url(vol-01.webp), url(cover-1.webp); --blend: multiply; --even: url(vol-01.webp); }
 .vol[data-vol="1"] { --face: url(cover-2.webp); }
-/* Printed stock stays on the shelf behind the moving copy. */
+
+.wf, .wb, .x3 { position: absolute; backface-visibility: hidden; }
+.wf, .wb { inset: 0; }
+.wf { transform-style: preserve-3d; }   /* its 3x face its own layer, drawn at 3x */
+.wf {
+    background-color: #E9E5DE; background-image: var(--face); background-size: 100% 100%;
+    background-blend-mode: var(--blend, normal);
+}
+/* printed stock stays on the shelf behind the moving copy */
 .stock { pointer-events: none; background-size: 100% 100%; }
 .stock[data-vol="0"] { background-image: url(vol-01.webp), url(cover-1.webp); background-blend-mode: multiply; }
-/* Rasterize the unshaded face at the size it reaches in the reader's hands. */
-.vol[data-vol="0"] .f::before {
-    width: 300%; height: 300%; transform: scale(0.333333); transform-origin: top left;
-    background: var(--even) calc(var(--i) * -3 * var(--w)) 0 / 60vh 100%;
+.x3 {                  /* a face at 3x, scaled down into place */
+    left: 0; top: 0; width: 300%; height: 300%;
+    transform: scale(0.333333); transform-origin: 0 0;
 }
-.vol:hover, .vol:focus-visible { --gp: 0.6; }
-.vol:hover .f::after, .vol:focus-visible .f::after { opacity: 0.55; }
-.vol.go { --gp: 0; transition: --gp 1.1s ease; }
-.vol.go .f::before { opacity: 1; }
-/* once the even face is up, the one under it matches it, so no strip's edge shows a darker line */
-.vol.go .f {
-    background-image: var(--even); background-blend-mode: normal;
-    transition: background-image 0s 0.5s allow-discrete, background-blend-mode 0s 0.5s allow-discrete;
+.wf > .x3 {            /* the shelf's light on it fades to an even light in your hands */
+    background: var(--even) 0 0 / 100% 100%;
+    opacity: 0; transition: opacity 0.5s ease;
 }
-.vol.go .f::after { opacity: 0.4; transition: opacity 0.6s ease; }
-/* held, shut: under the pointer (or in focus) its outer edge lifts off the pages,
-   the way it will turn; not on touch, where a tap would leave it lifted */
-@media (hover: hover) {
-    .vol.held:hover .s[data-i="8"] { transform: rotateY(-3deg); }
-    .vol.held:hover .s[data-i="9"] { transform: rotateY(-5deg); }
-    .vol.held:hover .s[data-i="10"] { transform: rotateY(-8deg); }
-    .vol.held:hover .s[data-i="11"] { transform: rotateY(-11deg); }
+.vol.go .wf > .x3 { opacity: 1; }
+.wf::after {           /* a glint on the coated stock as it tilts toward you */
+    content: ''; position: absolute; inset: 0; pointer-events: none; backface-visibility: hidden;
+    background: linear-gradient(115deg, transparent 30%, rgba(255, 252, 245, 0.55) 48%, transparent 62%);
+    background-size: 250% 100%; background-position: 100% 0;
+    opacity: 0; transition: background-position 0.6s ease, opacity 0.4s ease;
 }
-.vol.held:focus-visible .s[data-i="8"] { transform: rotateY(-3deg); }
-.vol.held:focus-visible .s[data-i="9"] { transform: rotateY(-5deg); }
-.vol.held:focus-visible .s[data-i="10"] { transform: rotateY(-8deg); }
-.vol.held:focus-visible .s[data-i="11"] { transform: rotateY(-11deg); }
+.vol:hover .wf::after, .vol:focus-visible .wf::after { opacity: 0.55; background-position: 60% 0; }
+/* taken: the glint sweeps across once and is gone, so the face in your hands is the print itself */
+.vol.go .wf::after { opacity: 0; background-position: 0 0; transition: background-position 1.1s ease, opacity 0.9s ease 0.2s; }
+.wb {                  /* the cover's inside, seen once it swings open */
+    transform: rotateY(180deg) translateZ(0.01vh); background: #ECE8E1;
+}
+.wb { background: linear-gradient(270deg, rgb(0 0 0 / 0.25), transparent 14%), #ECE8E1; }
+
+/* the shadow the lifted cover lets fall on the first page, at its free edge */
+.lip {
+    position: absolute; top: 0; right: 0; width: 22%; height: 100%; opacity: 0;
+    background: linear-gradient(270deg, rgb(29 24 18 / 0.32), rgb(29 24 18 / 0.08) 45%, transparent);
+}
+
 .vol.held { cursor: pointer; }
 /* while one is held, the others are part of the room: a click there puts it back */
 body.reading .vol:not(.go) { pointer-events: none; }
@@ -164,7 +146,7 @@ body.diving .inside::before { opacity: 0; }
 .edge {                /* the page block: fine layers */
     background: repeating-linear-gradient(90deg, #E8E3DB 0 0.04vh, #CFC9BF 0.04vh 0.07vh);
 }
-.edge-r { right: 0; top: 0; width: 0.55vh; height: 100%; transform-origin: 100% 50%; transform: rotateY(90deg); }
+.edge-r { right: 0; top: 0; width: 0.55vh; height: 100%; transform-origin: 100% 50%; transform: rotateY(-90deg); }   /* back from the cover, into the block */
 .edge-t, .edge-b {
     left: 0; width: 100%; height: 0.55vh;
     background: repeating-linear-gradient(0deg, #E8E3DB 0 0.04vh, #CFC9BF 0.04vh 0.07vh);
@@ -190,12 +172,25 @@ body.diving .vol.go .lift::before { opacity: 0; transition: opacity 0.35s ease; 
 .vol:hover .shade, .vol:focus-visible .shade { opacity: 0.32; transform: translate3d(1.3vh, 1.8vh, 0.02vh); }
 .vol.go .shade { opacity: 0; }
 
-.mark {
-    position: fixed; top: 18px; left: 30px; z-index: 5;
-    font-size: 11px; letter-spacing: 0.32em; color: #6E6A63;
-    transition: opacity 0.6s ease;
+/* the imprint: a publisher's mark, small and quiet, in the room's warm grey.
+   Space Grotesk is variable; fonts.css names it at 400 only, so the mark
+   names its own true 700 */
+@font-face {
+    font-family: 'Space Grotesk Mark'; font-weight: 700; font-display: swap;
+    src: url("../fonts/space-grotesk-latin.woff2") format('woff2');
 }
-.mark span { margin-left: 1.2em; color: #A29D94; }
+.mark {
+    position: fixed; top: 28px; left: 32px; z-index: 5; margin: 0;
+    display: flex; flex-direction: column; gap: 5px;
+    color: #3E3933; transition: opacity 0.6s ease;
+}
+.mark b { font-family: 'Space Grotesk Mark', 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px; line-height: 1; letter-spacing: -0.01em; }
+.mark span { font-family: 'IBM Plex Mono', monospace; font-weight: 400; font-size: 9.5px; line-height: 1; letter-spacing: 0.16em; text-transform: uppercase; color: #5F5850; }
+@media (max-width: 700px) {
+    .mark { top: 20px; left: 20px; gap: 4px; }
+    .mark b { font-size: 17px; }
+    .mark span { font-size: 9px; letter-spacing: 0.14em; }
+}
 body.reading .mark { opacity: 0; }
 
 .fade { position: fixed; inset: 0; background: var(--tone, #F6F4EF); opacity: 0; pointer-events: none; transition: opacity 0.3s ease; z-index: 9; }
@@ -203,10 +198,10 @@ body.leaving .fade { opacity: 1; }
 
 /* coming back: the volume's ground until the copy is in your hands; then it is put back */
 html.returning .fade { opacity: 1; transition: none; }
-body.snap .vol, body.snap .lift, body.snap .s, body.snap .f::before, body.snap .f::after,
+body.snap .vol, body.snap .lift, body.snap .wf > .x3, body.snap .wf::after,
 body.snap .veil, body.snap .fade, body.snap .inside::before, body.snap .scene::after, body.snap .mark, body.snap .shade { transition: none !important; }
 .vol.homing .lift { opacity: 1; transition: transform 0.45s cubic-bezier(0.3, 0.7, 0.3, 1), opacity 0s; }
 
 @media (prefers-reduced-motion: reduce) {
-    .lift, .s, .veil, .shade { transition: none !important; }
+    .lift, .wf > .x3, .veil, .shade { transition: none !important; }
 }
