@@ -43,6 +43,7 @@
     const vols = [...document.querySelectorAll('.vol')];
     const atRest = a => { const v = VOLS[+a.dataset.vol]; a.style.transform = toLocal(v.wall, restPose(v)); };
     vols.forEach(atRest);
+    document.querySelectorAll('.stock').forEach(atRest);
     document.querySelectorAll('.tag').forEach(t => {
         const v = VOLS[+t.dataset.vol];
         // on the lip's face, its top a little above the lip, hanging below it
