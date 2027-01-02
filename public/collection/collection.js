@@ -810,7 +810,7 @@
         const same = DESK.filter(w => band(w) === band(innerWidth));
         return String(same.reduce((b, w) => (Math.abs(w - innerWidth) < Math.abs(b - innerWidth) ? w : b)));
     };
-    const pageArt = (vol, state) => `url("/collection/page-${vol}-${state}-${size()}.webp")`;
+    const pageArt = (vol, state) => `url("/collection/pages/page-${vol}-${state}-${size()}.webp")`;
     // the page the copy opens at: VOL. 01's page printed in full (the page
     // then skips its develop: vol/01/arrive.js); VOL. 02's as its press run begins
     const firstPage = vol => pageArt(vol, vol === 0 ? 'full' : 'open');
@@ -834,7 +834,7 @@
         requestAnimationFrame(step);
     });
     setTimeout(() => vols.forEach(a => ['open', 'full'].forEach(st => {
-        new Image().src = `/collection/page-${a.dataset.vol}-${st}-${size()}.webp`;
+        new Image().src = `/collection/pages/page-${a.dataset.vol}-${st}-${size()}.webp`;
     })), 1200);
 
     const ease = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);

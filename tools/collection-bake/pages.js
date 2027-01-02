@@ -3,13 +3,13 @@
 // carries on from it) and once it is up (what the camera pulls back from on the
 // way out). For a desktop and a phone, at the cover's proportions (20 × 26):
 // the camera fills the screen's width with the page, its top at the top.
-//   node tools/collection-bake/pages.js   → public/collection/page-{0,1}-{open,full}-{m,800,…,1600}.webp
+//   node tools/collection-bake/pages.js   → public/collection/pages/page-{0,1}-{open,full}-{m,800,…,1600}.webp
 const path = require('node:path'), fs = require('node:fs');
 const { chromium } = require('playwright');
 const { start } = require('../serve.js');
 const { execFileSync } = require('node:child_process');
 
-const OUT = path.join(__dirname, '../../public/collection');
+const OUT = path.join(__dirname, '../../public/collection/pages');
 // Desktop pages lay out at fixed sizes but their titles follow the window,
 // and both volumes change layout at breakpoints: so a desktop page is printed at a
 // few window widths, and the shelf shows the nearest 1:1 (collection.js
