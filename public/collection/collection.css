@@ -55,6 +55,7 @@ body.diving .veil { background: var(--tone); opacity: 1; transition: opacity 0.5
 }
 .vol > span, .lift > span { position: absolute; display: block; }
 .lift {
+    --depth: 0.82vh;
     inset: 0; transform-style: preserve-3d; opacity: 0;
     transition: transform 0.45s cubic-bezier(0.3, 0.7, 0.3, 1), opacity 0s 0.45s;
 }
@@ -69,8 +70,8 @@ body.diving .veil { background: var(--tone); opacity: 1; transition: opacity 0.5
 /* each volume's own ground: the inside of its cover, and the colour the
    view fills with on the way in (and starts from on the way back), so the
    shelf hands over to the volume's page without a cut */
-.vol[data-vol="0"] { --tone: #F5F0E8; }
-.vol[data-vol="1"] { --tone: #080D18; }
+.vol[data-vol="0"] { --tone: #F5F0E8; --inside: #ECE8E1; }   /* its paper; the cover's inside */
+.vol[data-vol="1"] { --tone: #080D18; --inside: #161D2C; }
 
 .inside, .back { inset: 0; backface-visibility: hidden; }
 
@@ -82,12 +83,14 @@ body.diving .veil { background: var(--tone); opacity: 1; transition: opacity 0.5
 .cover { inset: 0; transform-style: preserve-3d; }
 .whole { position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 0 50%; }
 .vol.gl .whole { visibility: hidden; }
+/* in flight the whole copy is drawn by WebGL, bending as one (its shadow in the air stays) */
+.vol.solid .lift > span, .vol.solid .lift::after { visibility: hidden; }
 .paper { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; }
 
 /* --face: as the shelf's light falls on it; --even: in your hands */
 .vol { --even: linear-gradient(170deg, #F1EEE8, #E6E1D9); }
 .vol[data-vol="0"] { --face: url(vol-01.webp), url(cover-1.webp); --blend: multiply; --even: url(vol-01.webp); }
-.vol[data-vol="1"] { --face: url(cover-2.webp); }
+.vol[data-vol="1"] { --face: url(vol-02.webp), url(cover-2.webp); --blend: multiply; --even: url(vol-02.webp); }
 
 .wf, .wb, .x3 { position: absolute; backface-visibility: hidden; }
 .wf, .wb { inset: 0; }
@@ -99,6 +102,14 @@ body.diving .veil { background: var(--tone); opacity: 1; transition: opacity 0.5
 /* printed stock stays on the shelf behind the moving copy */
 .stock { pointer-events: none; background-size: 100% 100%; }
 .stock[data-vol="0"] { background-image: url(vol-01.webp), url(cover-1.webp); background-blend-mode: multiply; }
+.stock[data-vol="1"] { background-image: url(vol-02.webp), url(cover-2.webp); background-blend-mode: multiply; }
+/* while the copy in front is taken or put back: its shadow on this one (collection.js shelfFlight) */
+.stock::after {
+    content: ''; position: absolute; inset: 0; background: #3A3026; opacity: 0;
+    transform: translate(var(--cast-x, 1.3vh), var(--cast-y, 1.8vh)); filter: blur(var(--cast-blur, 0.9vh));
+}
+.stock.cast { overflow: hidden; }   /* on the copy, not on the shelf around it */
+.stock.cast::after { opacity: var(--cast, 0); }
 .x3 {                  /* a face at 3x, scaled down into place */
     left: 0; top: 0; width: 300%; height: 300%;
     transform: scale(0.333333); transform-origin: 0 0;
@@ -116,11 +127,11 @@ body.diving .veil { background: var(--tone); opacity: 1; transition: opacity 0.5
 }
 .vol:hover .wf::after, .vol:focus-visible .wf::after { opacity: 0.55; background-position: 60% 0; }
 /* taken: the glint sweeps across once and is gone, so the face in your hands is the print itself */
-.vol.go .wf::after { opacity: 0; background-position: 0 0; transition: background-position 1.1s ease, opacity 0.9s ease 0.2s; }
+.vol.go .wf::after { opacity: 0; background-position: 0 0; transition: background-position 0.5s ease, opacity 0.4s ease 0.1s; }
 .wb {                  /* the cover's inside, seen once it swings open */
     transform: rotateY(180deg) translateZ(0.01vh); background: #ECE8E1;
 }
-.wb { background: linear-gradient(270deg, rgb(0 0 0 / 0.25), transparent 14%), #ECE8E1; }
+.wb { background: linear-gradient(270deg, rgb(0 0 0 / 0.25), transparent 14%), var(--inside); }
 
 /* the shadow the lifted cover lets fall on the first page, at its free edge */
 .lip {
@@ -142,15 +153,23 @@ body.reading .vol:not(.go) { pointer-events: none; }
     transition: opacity 0.4s ease;
 }
 body.diving .inside::before { opacity: 0; }
-.back { background: #E2DDD5; transform: translateZ(-0.55vh) rotateY(180deg); }
-.edge {                /* the page block: fine layers */
-    background: repeating-linear-gradient(90deg, #E8E3DB 0 0.04vh, #CFC9BF 0.04vh 0.07vh);
+.back { background: #E2DDD5; transform: translateZ(calc(-1 * var(--depth))) rotateY(180deg); }
+.lift::after, .edge-r {
+    position: absolute; top: 0; width: var(--depth); height: 100%;
 }
-.edge-r { right: 0; top: 0; width: 0.55vh; height: 100%; transform-origin: 100% 50%; transform: rotateY(-90deg); }   /* back from the cover, into the block */
-.edge-t, .edge-b {
-    left: 0; width: 100%; height: 0.55vh;
-    background: repeating-linear-gradient(0deg, #E8E3DB 0 0.04vh, #CFC9BF 0.04vh 0.07vh);
+.lift::after {
+    content: ''; left: 0; transform-origin: left; transform: rotateY(90deg);
+    background: linear-gradient(90deg, #A99E8E, #F5F0E8 32%, #D2C7B8 80%, #928778);
 }
+.edge::before {
+    content: ''; position: absolute; inset: 0; width: 300%; height: 300%;
+    transform-origin: top left; transform: scale(0.333333);
+    background:
+        linear-gradient(var(--cut), #695F54, transparent 14% 82%, #86796B),
+        repeating-linear-gradient(var(--cut), #EFE8DB 0 0.28vh, #B8AD9E 0.28vh 0.42vh);
+}
+.edge-r { --cut: 90deg; right: 0; transform-origin: right; transform: rotateY(-90deg); }
+.edge-t, .edge-b { --cut: 0deg; left: 0; width: 100%; height: var(--depth); }
 .edge-t { top: 0; transform-origin: 50% 0; transform: rotateX(-90deg); }
 .edge-b { bottom: 0; transform-origin: 50% 100%; transform: rotateX(90deg); }
 
@@ -205,3 +224,8 @@ body.snap .veil, body.snap .fade, body.snap .inside::before, body.snap .scene::a
 @media (prefers-reduced-motion: reduce) {
     .lift, .wf > .x3, .veil, .shade { transition: none !important; }
 }
+
+/* between the shelf and VOL. 01's page (both opt in): the last frame of the
+   dive crossfades into the real page, over what a picture of it cannot match
+   at every width (its title is sized to the window) */
+@view-transition { navigation: auto; }

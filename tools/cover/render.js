@@ -1,4 +1,4 @@
-// Renders a cover SVG to a 2000 × 2600 PNG with the site's own fonts.
+// Renders a cover SVG to a 2000 × 2600 PNG with the site's own fonts (each volume's).
 //   node tools/cover/render.js tools/cover/vol01.svg out.png
 const fs = require('fs');
 const path = require('path');
@@ -11,7 +11,9 @@ const face = (family, file, weight) =>
         fs.readFileSync(path.join(fonts, file)).toString('base64')}) format('woff2');}`;
 const css = face('Space Grotesk', 'space-grotesk-latin.woff2', '300 700') +
     face('IBM Plex Mono', 'ibm-plex-mono-latin-400.woff2', 400) +
-    face('IBM Plex Mono', 'ibm-plex-mono-latin-600.woff2', 600);
+    face('IBM Plex Mono', 'ibm-plex-mono-latin-600.woff2', 600) +
+    face('Chakra Petch', 'chakra-petch-latin-600.woff2', 600) +
+    face('Chakra Petch', 'chakra-petch-latin-700.woff2', 700);
 
 (async () => {
     const browser = await chromium.launch();

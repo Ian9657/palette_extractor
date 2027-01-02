@@ -756,9 +756,15 @@ h2 { font-size: 2rem; letter-spacing: -0.02em; }
 .shelf-link { color: inherit; text-decoration: none; border-bottom: 1px solid transparent; transition: color 0.2s, border-color 0.2s; }
 .shelf-link:hover, .shelf-link:focus-visible { color: var(--text-color); border-bottom-color: var(--accent-color); outline: none; }
 
-/* opening: the frame is there first and the contents develop in, as the
-   shelf's camera arrives at this page through the open cover */
+/* opening: the frame is there first and the contents develop in; opened
+   from the shelf, the page is already printed (the shelf riffles to it) */
 @keyframes develop { from { opacity: 0; transform: translateY(10px); } }
 .header-section, .main-section { animation: develop 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) 0.05s both; }
 .main-section { animation-delay: 0.18s; }
 @media (prefers-reduced-motion: reduce) { .header-section, .main-section { animation: none; } }
+/* opened from the shelf: already printed (arrive.js). Finished at once, not
+   removed: when the class goes, nothing replays; swatches made later still bleed */
+.from-shelf .header-section, .from-shelf .main-section, .from-shelf .swatch { animation-duration: 0s; animation-delay: 0s; }
+
+/* from the shelf's dive into this page (both opt in): a short crossfade */
+@view-transition { navigation: auto; }
