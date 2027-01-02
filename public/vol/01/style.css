@@ -233,6 +233,13 @@ h1, h2, h3, .title, .mockup-title {
     padding-bottom: 0.5rem;
     margin-bottom: 1rem;
 }
+/* the colour bar's title, and where the palette came from under it */
+.bar-title { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
+.palette-source {
+    font-size: 0.65rem; letter-spacing: 0.08em; max-width: 24ch;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.palette-source.is-example { color: var(--text-color); opacity: 0.55; }
 
 h2 { font-size: 2rem; letter-spacing: -0.02em; }
 
@@ -603,7 +610,7 @@ h2 { font-size: 2rem; letter-spacing: -0.02em; }
     .main-section { grid-template-columns: minmax(0, 1fr); }
     .header-section { flex-direction: column; align-items: flex-start; gap: 1rem; }
     .title { font-size: 3rem; }
-    .left-col { position: relative; } /* Disable sticky in single-column layout */
+    .left-col { position: relative; top: auto; } /* Disable sticky in single-column layout (its top would push it down) */
     .drop-zone { min-height: 300px; }
 }
 
@@ -614,7 +621,10 @@ h2 { font-size: 2rem; letter-spacing: -0.02em; }
     .title { font-size: 2.2rem; }
     
     .header-section { align-items: stretch; }
-    .settings-bar { width: 100%; justify-content: space-between; }
+    .settings-bar { width: 100%; justify-content: space-between; gap: 0.75rem; padding: 0.5rem 0.75rem; }
+    .settings-bar label, .settings-bar .btn-export { white-space: nowrap; flex: none; }   /* COLORS: 5 and REROLL on one line each */
+    .settings-bar input[type="range"] { flex: 1 1 auto; min-width: 0; width: auto; }
+    .drop-zone:not(.has-image) { aspect-ratio: 4/3; min-height: 0; }   /* choosing an image: a clear box, not half the screen */
     
     .section-header { flex-direction: column; align-items: stretch; gap: 0.5rem; }
     

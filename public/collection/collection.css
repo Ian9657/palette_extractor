@@ -210,7 +210,15 @@ body.diving .vol.go .lift::before { opacity: 0; transition: opacity 0.35s ease; 
     .mark b { font-size: 17px; }
     .mark span { font-size: 9px; letter-spacing: 0.14em; }
 }
+/* straight to the tool, for whoever came with an image: the latest volume */
+.mark-go {
+    margin-top: 12px; font-family: 'IBM Plex Mono', monospace; font-weight: 600; font-size: 11px; line-height: 1;
+    letter-spacing: 0.08em; text-transform: uppercase; color: #2F2A25;
+    text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;
+}
+.mark-go:hover, .mark-go:focus-visible { color: #1D1812; text-decoration-thickness: 2px; outline: none; }
 body.reading .mark { opacity: 0; }
+body.reading .mark-go { pointer-events: none; }
 
 .fade { position: fixed; inset: 0; background: var(--tone, #F6F4EF); opacity: 0; pointer-events: none; transition: opacity 0.3s ease; z-index: 9; }
 body.leaving .fade { opacity: 1; }

@@ -20,6 +20,7 @@ function writeFeature(p, fromStorage) {
     const { theme } = p;
     const k = Object.keys(theme).length;
     mag('feature-headline').textContent = colourName(theme.primary);
+    mag('feature-headline').classList.remove('is-waiting');
     mag('headline-rule').style.setProperty('--headline-colour', theme.primary);
     mag('feature-kicker').textContent = `SCAN — ${mag('acc-no').textContent}`;
 

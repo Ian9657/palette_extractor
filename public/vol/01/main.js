@@ -222,6 +222,15 @@ function endExtraction() {
     setTimeout(flushPending, 0);
 }
 
+// ---- Where the palette on show came from: the example, a file, a link, the saved list ----
+const paletteSource = document.getElementById('palette-source');
+function setSource(text) {
+    if (!paletteSource) return;
+    paletteSource.textContent = text;
+    paletteSource.title = text;
+    paletteSource.classList.toggle('is-example', text === 'EXAMPLE PALETTE');
+}
+
 // ---- Image Processing ----
 function processImage(file) {
     if (isExtracting) { pendingFile = file; return; }
@@ -233,6 +242,7 @@ function processImage(file) {
         dropZone.classList.add('has-image');
         currentImgEl = img;
         currentSeed = 1;
+        setSource(file.name || 'PASTED IMAGE');
         const selBox = document.getElementById('selection-box');
         if (selBox) selBox.style.display = 'none';
         selectionRectDom = null;
@@ -1027,6 +1037,7 @@ function renderSwatchList(container, items, emptyText) {
             currentK = Object.keys(item.theme).length;
             if (kSlider) { kSlider.value = currentK; kValue.textContent = currentK; }
             setPalette({ adjusted: {}, generated: {}, lowChroma: false, coverage: null, seed: null, ...item }, false);
+            setSource('SAVED PALETTE');
         });
         container.appendChild(div);
     });
@@ -1068,7 +1079,9 @@ if (btnStarCurrent) {
 }
 
 // Initial render: a shared link wins over the default palette
-setPalette(paletteFromHash() || {
+const sharedPalette = paletteFromHash();
+setSource(sharedPalette ? 'SHARED LINK' : 'EXAMPLE PALETTE');
+setPalette(sharedPalette || {
     theme: {
         bg: '#1A1A1A',
         secondary: '#333333',

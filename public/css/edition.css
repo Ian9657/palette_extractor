@@ -237,6 +237,24 @@ body::after {
     letter-spacing: -0.05em;
     overflow-wrap: anywhere;
 }
+/* the scan's colours beside the image (inks.js) */
+.quick-inks { margin-top: var(--s3); }
+.quick-inks-label { display: block; font-size: var(--fs-label); opacity: 0.75; margin-bottom: var(--s1); }
+.quick-inks-row { display: flex; gap: 2px; }
+.quick-ink {
+    flex: 1 1 0; min-width: 0; padding: 0; border: 0; background: none; color: var(--text-color);
+    cursor: pointer; text-align: left;
+}
+.quick-ink i { display: block; height: 44px; background: var(--ink); border: 1px solid var(--hairline); }
+.quick-ink span { display: block; margin-top: 4px; font: 600 var(--fs-micro, 10px) 'IBM Plex Mono', monospace; letter-spacing: 0.02em; }
+.quick-ink:hover i, .quick-ink:focus-visible i { outline: 2px solid var(--signal-ink); outline-offset: 1px; }
+.quick-ink:focus-visible { outline: none; }
+.quick-inks-note { display: block; min-height: 1.4em; margin-top: var(--s1); font-size: var(--fs-label); color: var(--signal-ink); }
+
+/* before anything is filed the headline only says so, quietly: the box to
+   choose an image, beside it, is what the page asks for */
+.headline.is-waiting { font-size: calc(var(--fs-title) * 0.5); opacity: 0.6; }
+#drop-zone:not(.has-image) .drop-text { font-size: 1.5rem; color: var(--signal-ink); }
 .standfirst {
     font-family: 'Space Grotesk', sans-serif;
     font-weight: 500;

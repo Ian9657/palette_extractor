@@ -130,8 +130,14 @@
                     <div class="feature-text">
                         <span class="kicker mono-text" id="feature-kicker">SCAN — AWAITING IMAGE</span>
                         <div class="headline-rule" id="headline-rule"></div>
-                        <h2 class="headline" id="feature-headline">Nothing filed yet</h2>
+                        <h2 class="headline is-waiting" id="feature-headline">Nothing filed yet</h2>
                         <p class="standfirst" id="feature-standfirst">Deposit an image. It will be catalogued, measured and filed in the pages that follow.</p>
+                        <!-- once a scan is done: its colours, next to the image, one click to copy (inks.js) -->
+                        <div class="quick-inks" id="quick-inks" hidden>
+                            <span class="quick-inks-label mono-text">CLICK A COLOUR TO COPY</span>
+                            <div class="quick-inks-row" id="quick-inks-row"></div>
+                            <output class="quick-inks-note mono-text" id="quick-inks-note" aria-live="polite"></output>
+                        </div>
 
                         <div class="accession-card spec mono-text">
                             <div class="accession-head">
@@ -285,6 +291,7 @@
     <script src="/js/follow.js"></script>
     <script src="/js/fx.js"></script>
     <script src="/js/edition.js"></script>
+    <script src="/js/inks.js"></script>
     <script src="/js/previews.js"></script>
     <script src="/js/cover.js"></script>
     <script src="/js/proof.js"></script>
