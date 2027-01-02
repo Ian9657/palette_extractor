@@ -313,9 +313,9 @@
         // the print, on power-of-two canvases so it can be mipmapped and stay
         // sharp as it shrinks: --face (as the shelf's light falls on it, over
         // #E9E5DE, blended as --blend says) and --even (in your hands)
-        const upload = draw => {
-            const c = document.createElement('canvas'); c.width = c.height = 2048;
-            draw(c.getContext('2d'), 2048);
+        const upload = (draw, n = 2048) => {
+            const c = document.createElement('canvas'); c.width = c.height = n;
+            draw(c.getContext('2d'), n);
             const t = g.createTexture(); g.bindTexture(g.TEXTURE_2D, t);
             g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, c);
             g.generateMipmap(g.TEXTURE_2D);
@@ -359,30 +359,41 @@
         // for the last, under them all); anything else is a picture to load
         const leaves = new Map();
         const leafTexture = src => {
-            if (!src) return null;
+            if (!src || src.startsWith('undefined')) return null;
             if (!leaves.has(src)) {
                 const entry = { tex: null };
                 leaves.set(src, entry);
-                if (src.startsWith('print:')) entry.tex = upload((x, n) => printLeaf(x, n, src.slice(6)));
+                if (src.startsWith('print:')) entry.tex = upload((x, n) => printLeaf(x, n, src.slice(6)), 1024);   // seen only in a blur
                 else load(src).then(img => { if (img) entry.tex = upload((x, n) => x.drawImage(img, 0, 0, n, n)); });
             }
             return leaves.get(src).tex;
         };
-        const printLeaf = (x, n, hex) => {
+        // a page of plain setting: a head, columns of lines too small to read in a
+        // blur of leaves; every third a picture block, every other three columns
+        const printLeaf = (x, n, spec) => {
+            const [hex, variant = '0'] = spec.split(':');
+            const vn = +variant;
             const [r, gr, b] = (hex.match(/[0-9a-f]{2}/gi) || ['F5', 'F0', 'E8']).map(h => parseInt(h, 16));
             const dark = r + gr + b < 384;
             x.fillStyle = `rgb(${r} ${gr} ${b})`; x.fillRect(0, 0, n, n);
             const ink = dark ? 'rgb(232 228 220 / 0.34)' : 'rgb(40 36 32 / 0.3)';
-            let seed = 7;
+            const solid = dark ? 'rgb(232 228 220 / 0.7)' : 'rgb(40 36 32 / 0.72)';
+            let seed = 7 + vn * 131;
             const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-            const m = n * 0.09, colW = (n - 2 * m - n * 0.05) / 2, line = n * 0.0135;
-            x.fillStyle = dark ? 'rgb(232 228 220 / 0.7)' : 'rgb(40 36 32 / 0.72)';
-            x.fillRect(m, m, n * 0.46, n * 0.045);                                   // a head
-            x.fillRect(m, m + n * 0.06, n * 0.3, n * 0.045);
+            const cols = vn % 2 ? 3 : 2, m = n * 0.09, gut = n * 0.045;
+            const colW = (n - 2 * m - gut * (cols - 1)) / cols, line = n * 0.0135;
+            x.fillStyle = solid;
+            x.fillRect(m, m, n * (0.3 + 0.2 * rnd()), n * 0.045);                   // a head
+            if (rnd() < 0.6) x.fillRect(m, m + n * 0.06, n * (0.2 + 0.15 * rnd()), n * 0.045);
+            let top = m + n * 0.16;
+            if (vn % 3 === 2) {                                                       // a picture
+                x.fillStyle = dark ? 'rgb(232 228 220 / 0.14)' : 'rgb(40 36 32 / 0.12)';
+                x.fillRect(m, top, n - 2 * m, n * 0.3); top += n * 0.33;
+            }
             x.fillStyle = ink;
-            for (let c = 0; c < 2; c++) {
-                const x0 = m + c * (colW + n * 0.05);
-                for (let y = m + n * 0.16; y < n - m; y += line * 1.75) {
+            for (let c = 0; c < cols; c++) {
+                const x0 = m + c * (colW + gut);
+                for (let y = top; y < n - m; y += line * 1.75) {
                     if (rnd() < 0.07) { y += line * 1.2; continue; }                     // a paragraph break
                     x.fillRect(x0, y, colW * (rnd() < 0.12 ? 0.35 + 0.5 * rnd() : 1), line);
                 }
@@ -614,21 +625,26 @@
             // hinged at the spine like the cover, a hair under the one before)
             // and the page they open at, under them all: drawn here too, from its
             // full-size print, so it stays sharp as the eye goes into it
-            const lt = !solid && a.leaves && leafTexture(a.leafArt), pt = lt && leafTexture(a.landArt);
+            const lt = !solid && a.leaves && leafTexture(`${a.leafArt}:0`), pt = lt && leafTexture(a.landArt);
             if (lt && pt) {
                 const tone = (getComputedStyle(a).getPropertyValue('--tone').match(/[0-9a-f]{2}/gi) || ['F5', 'F0', 'E8']).map(h => parseInt(h, 16) / 255);
-                [...a.leaves, { th: 0, bend: 0, tex: pt, z: -0.03 }].forEach((L, n) => {
-                    let lu = -W / 2, lz = L.z ?? -0.004 * (n + 1);
-                    for (let j = 0; j <= NC; j++) {
-                        if (j > 0) {
-                            const xm = (j - 0.5) / NC, pm = (L.th - L.bend / 2 + L.bend * xm) * RAD;
-                            lu += Math.cos(pm) * W / NC; lz -= Math.sin(pm) * W / NC;
+                const coverMag = a.def ? -a.def.th : 180;          // no leaf gets ahead of the cover
+                [...a.leaves, { k: 0, A: 0, tex: pt, z: -0.03 }].forEach((L, n) => {
+                    const z0 = L.z ?? -0.004 * (n + 1), cap = Math.max(0, coverMag - 4 - n);
+                    for (let i = 0; i <= NR; i++) {
+                        // the foot (i = NR, under the thumb) goes first, the head a little after;
+                        // along the leaf the spine leads (es) and the free edge trails (ee)
+                        const kr = clamp((L.k - 0.14 * (1 - i / NR)) / 0.86, 0, 1);
+                        const es = P5(clamp(kr * 1.3, 0, 1)), ee = P5(clamp(kr * 1.3 - 0.3, 0, 1));
+                        let lu = -W / 2, lz = z0;
+                        for (let j = 0; j <= NC; j++) {
+                            if (j > 0) {
+                                const xm = (j - 0.5) / NC, pm = -Math.min(cap, L.A * (es + (ee - es) * Math.pow(xm, 1.5))) * RAD;
+                                lu += Math.cos(pm) * W / NC; lz -= Math.sin(pm) * W / NC;
+                            }
+                            const k = i * (NC + 1) + j;
+                            CV[k * 3] = lu; CV[k * 3 + 1] = v0[i]; CV[k * 3 + 2] = lz;
                         }
-                        ucol[j] = lu; zcol[j] = lz;
-                    }
-                    for (let i = 0; i <= NR; i++) for (let j = 0; j <= NC; j++) {
-                        const k = i * (NC + 1) + j;
-                        CV[k * 3] = ucol[j]; CV[k * 3 + 1] = v0[i]; CV[k * 3 + 2] = zcol[j];
                     }
                     for (let i = 0; i <= NR; i++) for (let j = 0; j <= NC; j++) {
                         const k = i * (NC + 1) + j, vtx = R.page + k;
@@ -641,11 +657,19 @@
                     g.bindBuffer(g.ARRAY_BUFFER, bLit); g.bufferSubData(g.ARRAY_BUFFER, R.page * 12, lit.subarray(R.page * 3, (R.page + NV) * 3));
                     g.enable(g.CULL_FACE);
                     u = use(front);
-                    g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, L.tex || lt);
-                    g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, L.tex || lt);
+                    // both faces printed, each leaf its own setting (the back reads mirrored: a blur of lines)
+                    const tx = L.tex || leafTexture(`${a.leafArt}:${L.variant}`) || lt;
+                    g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, tx);
+                    g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, tx);
                     g.uniform1i(u.face, 0); g.uniform1i(u.even, 1); g.uniform1f(u.mixEven, 0); g.uniform2f(u.glint, 1, 0);
                     g.cullFace(g.BACK); run(D.page);
-                    u = use(rest); g.uniform1f(u.kind, 4); g.uniform3f(u.colour, tone[0], tone[1], tone[2]);
+                    if (!L.tex) {
+                        const bx = leafTexture(`${a.leafArt}:${(L.variant + 3) % 6}`) || tx;
+                        g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, bx);
+                        g.activeTexture(g.TEXTURE1); g.bindTexture(g.TEXTURE_2D, bx);
+                    } else {
+                        u = use(rest); g.uniform1f(u.kind, 4); g.uniform3f(u.colour, tone[0], tone[1], tone[2]);
+                    }
                     g.cullFace(g.FRONT); run(D.page);
                     g.disable(g.CULL_FACE);
                 });
@@ -654,7 +678,7 @@
             shown = true;
             return true;
         };
-        return { draw, clear, prepare: a => { textureFor(a); leafTexture(a.leafArt); leafTexture(a.landArt); } };
+        return { draw, clear, prepare: a => { textureFor(a); if (a.leafArt) for (let n = 0; n < 6; n++) leafTexture(`${a.leafArt}:${n}`); leafTexture(a.landArt); } };
     })();
 
     const isFlat = d => Math.abs(d.th) + Math.abs(d.bend) + Math.abs(d.curl) < 0.02;
@@ -817,16 +841,19 @@
     // a few leaves riffled past after the cover, fast, each turning with its
     // free edge trailing, one after another, as a thumb lets them go
     const riffle = a => new Promise(done => {
-        const N = 4, START = 110, GAP = 55, MS = 230, t0 = performance.now();
-        a.leaves = Array.from({ length: N }, () => ({ th: 0, bend: 0 }));
+        // a thumb letting the pages go from the foot of the fore-edge: each leaf
+        // turns from the spine first, its free edge trailing, then whipping over
+        // (paperGL draws the curl from k); several are in the air at once
+        const N = 7, START = 100, GAP = 36, MS = 270, t0 = performance.now();
+        a.leaves = Array.from({ length: N }, (_, n) => ({ k: 0, A: 163 - n * 1.2, variant: n % 6 }));
         const step = () => {
             const t = performance.now() - t0;
             let left = false, air = false;
             a.leaves.forEach((L, n) => {
-                const e = clamp((t - START - n * GAP) / MS, 0, 1), k = 1 - (1 - e) ** 3;
+                const e = clamp((t - START - n * GAP) / MS, 0, 1);
                 if (e < 1) left = true;
                 if (e < 0.6) air = true;          // eased out, the last is over by then
-                L.th = -(163 - n * 1.2) * k; L.bend = 44 * Math.sin(Math.PI * k);
+                L.k = e;
             });
             if (!air) done();                     // the rest of the way it settles on its own
             if (left) requestAnimationFrame(step);
@@ -929,6 +956,13 @@
 
     // first click: off the shelf into your hands, and it stays there, shut.
     // The way back is a history entry, so the back button puts it back too.
+    // what a copy in your hands carries for when it opens
+    const inHand = a => {
+        a.style.setProperty('--page', firstPage(+a.dataset.vol));   // under the cover, for when it lifts
+        a.leafArt = `print:${toneOf(a).trim()}`;                     // printed on the leaves riffled past
+        a.landArt = firstPage(+a.dataset.vol).slice(5, -2);          // and the page they open at
+        if (paperGL) paperGL.prepare(a);
+    };
     const take = async a => {
         busy = true;
         const v = VOLS[+a.dataset.vol];
@@ -937,10 +971,7 @@
         body.classList.add('reading');
         a.style.zIndex = 3;
         history.pushState({ held: +a.dataset.vol }, '');
-        a.style.setProperty('--page', firstPage(+a.dataset.vol));   // under the cover, for when it lifts
-        a.leafArt = `print:${toneOf(a).trim()}`;                             // printed on the leaves riffled past
-        a.landArt = firstPage(+a.dataset.vol).slice(5, -2);                  // and the page they open at
-        if (paperGL) paperGL.prepare(a);
+        inHand(a);
         if (reduce) place(a, handsPose());
         else await shelfFlight(a, v);
         held = a; a.classList.add('held');
@@ -1008,8 +1039,8 @@
 
     // back from a volume (by its SHELF link or the browser's back button): the
     // way in, backwards. The page comes up as the volume's page, inside the
-    // open cover; the eye draws back out of it, the cover closes and the copy
-    // goes back onto its stack, the room coming up. Once: the note left on
+    // open cover; the eye draws back out of it and the cover closes, the copy
+    // left in your hands. Once: the note left on
     // the way out is used up.
     const returning = async () => {
         let out = null;
@@ -1019,7 +1050,6 @@
         body.classList.remove('reading', 'leaving', 'diving');
         const a = out && !reduce && Date.now() - out.t < 3 * 3600e3 ? vols.find(x => +x.dataset.vol === out.vol) : null;
         if (!a) { document.documentElement.classList.remove('returning'); return; }
-        const v = VOLS[out.vol];
         busy = true;
         body.style.setProperty('--tone', toneOf(a));
         a.style.setProperty('--page', pageArt(out.vol, 'full'));
@@ -1036,11 +1066,12 @@
         await flip(a, -165, 0, 560);
         clearCover(a);
         await back;
-        a.classList.add('homing'); a.classList.remove('go');      // the shelf's light comes back onto it
-        body.classList.remove('reading');
-        await shelfFlight(a, v, true);
-        await settle(a);
-        a.classList.remove('homing'); a.style.zIndex = '';
+        // and it stays in your hands, shut, as it was before it was opened: a
+        // click opens it again; outside, Esc or the back button put it back
+        history.pushState({ held: out.vol }, '');
+        inHand(a);
+        held = a; a.classList.add('held');
+        startPaper(a);
         busy = false;
     };
     returning();
